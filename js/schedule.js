@@ -92,10 +92,12 @@ export function isValidPlan(plan) {
 }
 
 // Najbliższy alarm po chwili `now`: dziś, jeśli godzina jeszcze nie minęła, inaczej jutro.
+// Przed startem planu nie dzwoni: pierwszy alarm jest w dniu startu.
 export function nextAlarm(plan, now = new Date()) {
   const today = toISODate(now);
+  const first = plan.start > today ? plan.start : today;
   for (let i = 0; i < 3; i++) {
-    const iso = addDays(today, i);
+    const iso = addDays(first, i);
     const { minutes } = planDay(plan, iso);
     const at = fromISODate(iso);
     at.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);

@@ -19,7 +19,7 @@ export function defaults(now = new Date()) {
     maxRing: 10,
     engine: 'loop',
     keepScreen: false,
-    armedFor: null, // ISO czas alarmu, gdy uzbrojony (do wykrycia zamknięcia aplikacji)
+    snoozeUntil: null, // ms: trwa drzemka (przetrwa przeładowanie strony)
     checkins: {}, // { 'RRRR-MM-DD': { wake, target } } — realne pobudki w bieżącym planie
     bestEver: 0, // rekord punktów z zakończonych planów
     scoreFrom: null, // dzień, od którego liczą się punkty (włączenie planu)

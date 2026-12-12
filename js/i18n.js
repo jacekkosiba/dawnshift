@@ -54,7 +54,6 @@ const en = {
   checkinTarget: 'Good morning! Today\'s target was {t}. When did you get up?',
   wokeSave: 'Save',
   nextWake: 'Next wake-up',
-  lost: 'The app was closed, so the alarm was off. Tap anywhere to turn it on.',
   mediaArtist: 'Wake-up at {t}',
 
   // punkty
@@ -150,7 +149,7 @@ const en = {
   p_fileTooBig: 'The file is too large (max 40 MB). Choose a shorter sound.',
   p_fileError: "Couldn't load the file ({err}).",
   p_fileEmpty: 'the file is empty or silent',
-  p_rearmSound: 'The new sound is set.',
+  p_rearmSound: 'New sound set. Tap the screen once to use it for the alarm.',
   p_copy: "Couldn't copy the log.",
 };
 
@@ -200,7 +199,6 @@ const pl = {
   checkinTarget: 'Dzień dobry! Dzisiejszy cel to {t}. O której wstałeś?',
   wokeSave: 'Zapisz',
   nextWake: 'Następna pobudka',
-  lost: 'Aplikacja była zamknięta, więc budzik był wyłączony. Dotknij ekranu, żeby go włączyć.',
   mediaArtist: 'Pobudka o {t}',
 
   points: 'Punkty',
@@ -290,7 +288,7 @@ const pl = {
   p_fileTooBig: 'Plik jest za duży (najwyżej 40 MB). Wybierz krótszy dźwięk.',
   p_fileError: 'Nie udało się wczytać pliku ({err}).',
   p_fileEmpty: 'plik jest pusty albo cichy',
-  p_rearmSound: 'Nowy dźwięk ustawiony.',
+  p_rearmSound: 'Nowy dźwięk ustawiony. Dotknij ekranu, żeby budzik go użył.',
   p_copy: 'Nie udało się skopiować dziennika.',
 };
 

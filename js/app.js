@@ -25,9 +25,10 @@ const engines = {}; // jeden obiekt na silnik: słuchacze zdarzeń na <audio> do
 let wakeLock = null;
 let wakeLockPending = false;
 let ringStartedAt = 0;
-let snoozeUntil = null; // trwa drzemka: ponowne włączenie (zmiana ustawień) jej nie kasuje
 let editToday = false; // „Zmień” dzisiejszy wpis
-let wokeFilledFor = null; // dla którego dnia wypełniono pole godziny (render go potem nie nadpisuje)
+let editDay = null; // dzień, dla którego kliknięto „Zmień” (po północy edycja wygasa)
+let wokeTouched = false; // użytkownik ruszył pole godziny: render go już nie nadpisuje
+let needsRestart = false; // zmiana ustawień czeka na ponowne włączenie budzika (następne dotknięcie)
 let problem = null; // { key, params } bieżącego komunikatu (do przetłumaczenia po zmianie języka)
 
 // ---------- pomocnicze ----------
@@ -83,30 +84,37 @@ function currentCycle() {
   return soundCycle(settings.sound === 'custom' ? 'chime' : settings.sound);
 }
 
-const nextAt = () => (snoozeUntil && snoozeUntil > new Date() ? snoozeUntil : S.nextAlarm(settings.plan).at);
+// Drzemka (settings.snoozeUntil) przetrwa przeładowanie i ponowne włączenie budzika.
+const nextAt = () => (settings.snoozeUntil > Date.now() ? new Date(settings.snoozeUntil) : S.nextAlarm(settings.plan).at);
+function setSnooze(ms) {
+  if ((settings.snoozeUntil ?? null) === ms) return;
+  settings.snoozeUntil = ms;
+  save();
+}
 
 function setMediaSession(at) {
   if ('mediaSession' in navigator && at) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Dawnshift', artist: t('mediaArtist', { t: hm(at) }) });
 }
 
 // Włącz budzik na najbliższy alarm. Musi paść w geście (dotknięcie), bo iOS inaczej nie puści dźwięku.
-function turnOn() {
+function turnOn({ deferRender = false } = {}) {
   if (!settings.planActive || engine?.ringing) return;
-  hideProblem();
+  needsRestart = false;
+  if (!deferRender) hideProblem();
   const at = nextAt();
   const ring = buildRing(currentCycle(), SAMPLE_RATE, settings.volume, settings.fade);
   ensureEngine().arm(at, ring, { maxRingMin: settings.maxRing });
   log(`BUDZIK WŁĄCZONY na ${at.toLocaleString('pl-PL')} (silnik ${engineId}, dźwięk ${settings.sound}, głośność ${Math.round(settings.volume * 100)}%)`);
   setMediaSession(at);
   updateWakeLock();
-  render();
+  if (!deferRender) render();
 }
 
 function turnOff(reason) {
   engine?.stop();
   $('ringing').hidden = true;
   ringStartedAt = 0;
-  snoozeUntil = null;
+  setSnooze(null);
   log(`BUDZIK WYŁĄCZONY (${reason})`);
   updateWakeLock();
   render();
@@ -116,7 +124,7 @@ function turnOff(reason) {
 function afterRing(reason) {
   $('ringing').hidden = true;
   ringStartedAt = 0;
-  snoozeUntil = null;
+  setSnooze(null);
   const at = S.nextAlarm(settings.plan).at;
   engine?.next(at);
   log(`KONIEC DZWONIENIA (${reason}), następny alarm ${at.toLocaleString('pl-PL')}`);
@@ -128,7 +136,10 @@ function afterRing(reason) {
 function changed() {
   save();
   if (settings.planActive && !engine?.ringing) turnOn();
-  else render();
+  else {
+    if (engine?.ringing) needsRestart = true; // po dzwonieniu: następne dotknięcie włączy z nowymi ustawieniami
+    render();
+  }
 }
 
 function showRingOverlay() {
@@ -144,7 +155,7 @@ function tick() {
   if (r === 'missed') { afterRing('alarm przepadł: JS spał'); return; }
   if (r === 'ring') {
     ringStartedAt = now;
-    snoozeUntil = null;
+    setSnooze(null);
     log('DZWONI');
     showRingOverlay();
     $('ringing').hidden = false;
@@ -315,7 +326,8 @@ function renderStatus() {
 function renderDashboard() {
   const now = new Date();
   const plan = settings.plan;
-  const next = alarmActive() && engine.at ? { at: engine.at, iso: S.toISODate(engine.at) } : S.nextAlarm(plan, now);
+  const nextDate = alarmActive() && engine.at ? engine.at : nextAt();
+  const next = { at: nextDate, iso: S.toISODate(nextDate) };
 
   $('nextTime').textContent = hm(next.at);
   $('nextWhen').textContent = `${relDay(next.at, now)}, ${countdown(next.at - now)}`;
@@ -383,16 +395,15 @@ function renderScore(now = new Date()) {
   // Karta poranna: dziś, od 3 h przed celem, dopóki nie ma wpisu (albo „Zmień”).
   const target = entry?.target ?? S.planDay(plan, today).minutes;
   const can = canCheckIn(plan, today, today, from);
+  if (editToday && editDay !== today) editToday = false;
   const show = can && (editToday || (!entry && minutesOf(now) >= target - 180));
   $('checkinWin').hidden = !show;
   if (show) {
     $('checkinTarget').textContent = t('checkinTarget', { t: S.formatHM(target) });
     $('checkinCancel').hidden = !editToday;
-    if (wokeFilledFor !== today) {
-      $('wokeAt').value = toInput(S.formatHM(entry ? entry.wake : minutesOf(now)));
-      wokeFilledFor = today;
-    }
-  } else wokeFilledFor = null;
+    // Bieżąca godzina, dopóki użytkownik nie ruszy pola (karta wisi od 3 h przed celem).
+    if (!wokeTouched) $('wokeAt').value = toInput(S.formatHM(editToday && entry ? entry.wake : minutesOf(now)));
+  } else wokeTouched = false;
 
   $('scoreTotal').textContent = String(sc.total);
   $('scoreStreak').textContent = sc.streak ? t('nDays', { n: sc.streak }) : '–';
@@ -439,7 +450,7 @@ function saveCheckin(wake) {
   const target = settings.checkins[iso]?.target ?? S.planDay(plan, iso).minutes;
   settings.checkins[iso] = { wake, target };
   editToday = false;
-  wokeFilledFor = null;
+  wokeTouched = false;
   save();
   log(`POBUDKA ${iso}: ${S.formatHM(wake)} (cel ${S.formatHM(target)})`);
   render();
@@ -490,6 +501,7 @@ function preview() {
   clearTimeout(previewTimer);
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   const samples = renderRing(currentCycle(), SAMPLE_RATE, 6, settings.volume, 0);
+  if (engine?.preview(samples, SAMPLE_RATE, 6)) { log('odsłuch przez silnik budzika'); return; }
   previewUrl = URL.createObjectURL(new Blob([encodeWav(SAMPLE_RATE, samples)], { type: 'audio/wav' }));
   p.src = previewUrl;
   p.play().catch((e) => showProblem('p_cantPlay', { err: e?.name }));
@@ -551,7 +563,7 @@ function bindDashboard() {
     $('ringing').hidden = true;
     ringStartedAt = 0;
     engine.next(at);
-    snoozeUntil = at;
+    setSnooze(at.getTime());
     log(`DRZEMKA do ${hm(at)}`);
     setMediaSession(at);
     render();
@@ -561,10 +573,12 @@ function bindDashboard() {
     if (!$('wokeAt').value) { $('wokeAt').focus(); return; }
     saveCheckin(S.parseHM(fromInput($('wokeAt').value)));
   });
-  $('checkinCancel').addEventListener('click', () => { editToday = false; render(); });
+  for (const ev of ['focus', 'input', 'change']) $('wokeAt').addEventListener(ev, () => { wokeTouched = true; });
+  $('checkinCancel').addEventListener('click', () => { editToday = false; wokeTouched = false; render(); });
   $('changeToday').addEventListener('click', () => {
     editToday = true;
-    wokeFilledFor = null;
+    editDay = todayIso();
+    wokeTouched = false;
     render();
     $('checkinWin').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
@@ -628,17 +642,23 @@ function bindDashboard() {
       if (engine?.ringing) afterRing(`przycisk ${what}`);
     };
     for (const a of ['pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, press(a)); } catch { /* brak obsługi */ }
-    try { navigator.mediaSession.setActionHandler('play', () => {}); } catch { /* brak obsługi */ }
+    try { navigator.mediaSession.setActionHandler('play', () => { log('przycisk: play'); engine?.resumeAudio(); }); } catch { /* brak obsługi */ }
   }
 }
 
 // Każde dotknięcie ekranu (gest) włącza budzik, jeśli plan trwa, a dźwięk nie działa
-// albo czeka zmiana dźwięku. Faza „capture”: zanim zadziała przycisk, w który trafiono.
-let needsRestart = false;
+// albo czekają nowe ustawienia. Faza „capture”: zanim zadziała przycisk, w który trafiono.
+// Widok odświeżamy dopiero po kliknięciu: przesunięcie układu w trakcie dotknięcia zgubiłoby kliknięcie.
 function bindTapToTurnOn() {
   document.addEventListener('pointerdown', () => {
-    if (!settings.planActive || draft || engine?.ringing) return;
-    if (!alarmActive() || needsRestart) { needsRestart = false; turnOn(); }
+    if (!settings.planActive || draft) return;
+    if (engine?.ringing) { if (!alarmActive()) engine.resumeAudio(); return; }
+    if (alarmActive() && !needsRestart) return;
+    turnOn({ deferRender: true });
+    let done = false;
+    const later = () => { if (done) return; done = true; hideProblem(); render(); };
+    document.addEventListener('click', later, { once: true });
+    setTimeout(later, 700);
   }, true);
 }
 

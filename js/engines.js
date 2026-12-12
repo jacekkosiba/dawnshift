@@ -1,5 +1,7 @@
 // Silniki odtwarzania alarmu. Wspólny interfejs:
 //   arm(at: Date, ring: { sr, intro, loop }, { maxRingMin })  — wywołać w geście użytkownika
+//   resumeAudio() — wznów dźwięk zatrzymany przez system (gest albo przycisk play)
+//   preview(samples, sr, seconds) → true, jeśli odsłuch poszedł przez silnik (budzik włączony)
 //       (iOS wymaga gestu do startu dźwięku)
 //   next(at: Date)  — po dzwonieniu/drzemce: cisza do następnego alarmu, bez gestu (dźwięk już gra)
 //   tick(now) → null | 'ring' (właśnie zaczęło dzwonić) | 'missed' (JS spał za długo)
@@ -105,6 +107,23 @@ export class LoopEngine extends Base {
   }
   isActive() { return this.armed && !this.audio.paused; }
   startRing() { this.play(this.ringUrl, 'dzwonienie'); }
+  // W geście albo przyciskiem play: wznów dźwięk, który zatrzymał system (także w czasie dzwonienia).
+  resumeAudio() {
+    if (!this.armed || !this.audio.paused) return;
+    this.resumes = [];
+    this.play(this.ringing ? this.ringUrl : this.silentUrl, 'wznowienie');
+  }
+  // Odsłuch przez ten sam element: drugi <audio> mógłby zatrzymać cichą pętlę.
+  preview(samples, sr, seconds) {
+    if (!this.isActive() || this.ringing) return false;
+    const url = this.url([samples], sr);
+    this.play(url, 'odsłuch');
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(() => {
+      if (this.armed && !this.ringing && this.audio.src === url) this.play(this.silentUrl, 'koniec odsłuchu');
+    }, seconds * 1000);
+    return true;
+  }
   next(at) {
     this.ringing = false;
     this.at = at;
@@ -139,7 +158,7 @@ export class WebAudioEngine extends Base {
       this.event(`AudioContext: ${ctx.state}`);
       if (ctx.state === 'running') {
         // Po wstrzymaniu zegar audio stał: zaplanuj od nowa względem prawdziwej godziny.
-        if (wasRunning && this.armed && !this.ringing) this.schedule(this.at);
+        if (wasRunning && this.armed) this.schedule(this.ringing ? new Date() : this.at);
         wasRunning = true;
       } else if (this.armed) this.problem('p_alarmOff');
       this.changed();
@@ -177,6 +196,18 @@ export class WebAudioEngine extends Base {
     this.schedule(at);
   }
   isActive() { return this.armed && this.ctx?.state === 'running'; }
+  resumeAudio() { if (this.armed && this.ctx?.state !== 'running') this.wake(); }
+  preview(samples, sr, seconds) {
+    if (!this.isActive() || this.ringing) return false;
+    const b = this.ctx.createBuffer(1, samples.length, sr);
+    b.copyToChannel(samples, 0);
+    const s = this.ctx.createBufferSource();
+    s.buffer = b;
+    s.connect(this.ctx.destination);
+    s.start();
+    s.stop(this.ctx.currentTime + seconds);
+    return true;
+  }
   schedule(at) {
     this.cancel();
     const ctx = this.ctx;

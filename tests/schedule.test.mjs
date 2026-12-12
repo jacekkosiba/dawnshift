@@ -108,3 +108,10 @@ test('walidacja zapisanego planu', () => {
   assert.equal(isValidPlan({ ...plan, from: 'x' }), false);
   assert.equal(isValidPlan({ ...plan, start: undefined }), false);
 });
+
+test('nextAlarm: przed startem planu pierwszy alarm w dniu startu', () => {
+  const plan = { from: '10:00', to: '7:00', start: '2026-12-20', step: 5 };
+  assert.equal(nextAlarm(plan, new Date(2026, 11, 13, 5, 0)).at.getTime(), new Date(2026, 11, 20, 10, 0).getTime());
+  assert.equal(nextAlarm(plan, new Date(2026, 11, 19, 9, 0)).at.getTime(), new Date(2026, 11, 20, 10, 0).getTime());
+  assert.equal(nextAlarm(plan, new Date(2026, 11, 20, 10, 0)).at.getTime(), new Date(2026, 11, 21, 9, 55).getTime());
+});
