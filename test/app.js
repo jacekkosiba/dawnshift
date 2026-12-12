@@ -175,12 +175,81 @@ function start(strategy) {
   wakeLock();
 }
 
+// ---------- test nocny: budzik obok YouTube i „Dźwięków w tle” ----------
+// A/C: cicha pętla <audio>, B/D: Web Audio. A/B: sesja „ambient” (miesza się z innymi aplikacjami),
+// C/D: sesja „playback” (jak dziś w aplikacji). O czasie alarmu każdy wariant przełącza się na „playback”
+// i włącza sygnał, żeby przejąć dźwięk od YouTube. Pauz nie wznawiamy: zapisujemy je tylko w dzienniku.
+const NIGHT = { A: ['audio', 'ambient'], B: ['webaudio', 'ambient'], C: ['audio', 'playback'], D: ['webaudio', 'playback'] };
+function setSession(type) {
+  if (!navigator.audioSession) { log('brak navigator.audioSession'); return; }
+  try { navigator.audioSession.type = type; log(`audioSession.type = ${navigator.audioSession.type}`); }
+  catch (e) { log(`audioSession.type ${type}: błąd ${e.name}`); }
+}
+function startNight(v) {
+  stop(true);
+  const [kind, session] = NIGHT[v];
+  const delaySec = Number($('delay').value) * 60;
+  run = { strategy: `6${v}`, night: v, kind, due: Date.now() + delaySec * 1000, fired: false, urls: [] };
+  log(`START test nocny ${v} (${kind}, ${session}), alarm o ${hhmmss(run.due)}`);
+  setSession(session);
+  if (kind === 'audio') {
+    run.alarmUrl = wavUrl(0, true);
+    player.src = wavUrl(10, false);
+    player.loop = true;
+    playSafe('pętla ciszy');
+  } else {
+    const ctx = new AudioContext();
+    run.ctx = ctx;
+    ctx.onstatechange = () => log(`AudioContext: ${ctx.state}`);
+    const keep = ctx.createBufferSource();
+    keep.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    keep.loop = true;
+    keep.connect(ctx.destination);
+    keep.start();
+    const a = alarmSamples(ctx.sampleRate, ALARM_SECONDS, volume());
+    run.alarmBuf = ctx.createBuffer(1, a.length, ctx.sampleRate);
+    run.alarmBuf.copyToChannel(a, 0);
+    // zapas: sygnał zaplanowany na zegarze audio (zagra, nawet jeśli JS śpi)
+    const src = ctx.createBufferSource();
+    src.buffer = run.alarmBuf;
+    src.connect(ctx.destination);
+    src.start(ctx.currentTime + delaySec);
+    run.scheduled = src;
+    ctx.resume().then(() => log(`AudioContext start: ${ctx.state}`));
+  }
+  run.timer = setTimeout(() => checkDue('setTimeout'), delaySec * 1000);
+  mediaSession();
+  status(`Test nocny ${v}: teraz włącz YouTube i „Dźwięki w tle”, zablokuj iPada.`);
+}
+function ringNight() {
+  setSession('playback');
+  if (run.kind === 'audio') {
+    player.loop = false;
+    player.src = run.alarmUrl;
+    playSafe('sygnał (nocny)');
+  } else {
+    const ctx = run.ctx;
+    log(`AudioContext przy alarmie: ${ctx.state}`);
+    ctx.resume().then(() => {
+      log(`AudioContext po resume: ${ctx.state}`);
+      if (ctx.currentTime < 1) return;
+      const s = ctx.createBufferSource(); // drugi sygnał teraz: zegar audio mógł stać
+      s.buffer = run.alarmBuf;
+      s.connect(ctx.destination);
+      s.start();
+      run.scheduled?.stop();
+      log('Web Audio: sygnał teraz');
+    }, (e) => log(`AudioContext resume: błąd ${e.name}`));
+  }
+}
+
 function checkDue(source) {
   if (!run || run.fired || Date.now() < run.due) return;
   run.fired = true;
   const late = Math.round((Date.now() - run.due) / 1000);
   log(`czas alarmu (wykrył: ${source}, opóźnienie ${late} s)`);
   status(`Sposób ${run.strategy}: czas alarmu minął o ${hhmmss(run.due)}.`);
+  if (run.night) { ringNight(); return; }
   if (run.strategy === 2) {
     player.loop = false;
     player.src = run.alarmUrl;
@@ -190,6 +259,7 @@ function checkDue(source) {
 
 // ---------- przyciski ----------
 document.querySelectorAll('button[data-s]').forEach((b) => b.addEventListener('click', () => start(Number(b.dataset.s))));
+document.querySelectorAll('button[data-n]').forEach((b) => b.addEventListener('click', () => startNight(b.dataset.n)));
 $('stop').addEventListener('click', () => stop(false));
 $('now').addEventListener('click', () => {
   stop(true);
