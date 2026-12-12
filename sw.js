@@ -11,17 +11,21 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+// Sieć z pominięciem cache HTTP (GitHub Pages: max-age=600) i limitem 3 s; potem kopia z pamięci.
+function fromNetwork(req) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
+  return fetch(req, { cache: 'no-cache', signal: ctrl.signal }).then((res) => {
+    clearTimeout(timer);
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    return res;
+  });
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== SCOPE.origin) return;
   const rel = url.pathname.slice(SCOPE.pathname.length);
   if (!url.pathname.startsWith(SCOPE.pathname) || rel.startsWith('test/') || rel.startsWith('preview/')) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true })),
-  );
+  e.respondWith(fromNetwork(e.request).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });

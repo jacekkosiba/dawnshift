@@ -20,3 +20,19 @@ export function encodeWav(sampleRate, samples = new Float32Array(0), silenceSeco
   }
   return buf;
 }
+
+// WAV z kilku kawałków po kolei (ten sam kawałek można podać wiele razy), bez sklejania w pamięci.
+export function encodeWavParts(sampleRate, parts) {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const buf = new ArrayBuffer(44 + total * 2);
+  const v = new DataView(buf);
+  const head = new Uint8Array(encodeWav(sampleRate, new Float32Array(0)));
+  new Uint8Array(buf).set(head.subarray(0, 44));
+  v.setUint32(4, 36 + total * 2, true);
+  v.setUint32(40, total * 2, true);
+  let o = 44;
+  for (const p of parts) {
+    for (let i = 0; i < p.length; i++, o += 2) v.setInt16(o, Math.round(Math.max(-1, Math.min(1, p[i])) * 32767), true);
+  }
+  return buf;
+}

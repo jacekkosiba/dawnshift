@@ -6,13 +6,17 @@ import * as store from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_MAX_SECONDS = 300;
+const CUSTOM_MAX_BYTES = 40 * 1024 * 1024;
 
 let settings = store.load();
 let custom = null; // { name, cycle }
 let engine = null;
 let engineId = null;
+const engines = {}; // jeden obiekt na silnik: słuchacze zdarzeń na <audio> dodawane raz
 let wakeLock = null;
+let wakeLockPending = false;
 let ringStartedAt = 0;
+let snoozeUntil = null; // trwa drzemka: ponowne uzbrojenie (zmiana ustawień) jej nie kasuje
 
 // ---------- pomocnicze ----------
 const pad = (n) => String(n).padStart(2, '0');
@@ -46,7 +50,7 @@ function ensureEngine() {
   if (engine && engineId === settings.engine) return engine;
   engine?.stop();
   const def = ENGINES.find((e) => e.id === settings.engine) || ENGINES[0];
-  engine = def.make($('player'), hooks);
+  engine = engines[def.id] ??= def.make($('player'), hooks);
   engineId = def.id;
   return engine;
 }
@@ -59,9 +63,9 @@ function currentCycle() {
 function arm() {
   hideProblem();
   $('lost').hidden = true;
-  const { at } = S.nextAlarm(settings);
+  const at = snoozeUntil && snoozeUntil > new Date() ? snoozeUntil : S.nextAlarm(settings).at;
   const ring = buildRing(currentCycle(), SAMPLE_RATE, settings.volume, settings.fade);
-  ensureEngine().arm(at, ring);
+  ensureEngine().arm(at, ring, { maxRingMin: settings.maxRing });
   settings.armedFor = at.toISOString();
   save();
   log(`UZBROJONY na ${at.toLocaleString('pl-PL')} (silnik ${engineId}, dźwięk ${settings.sound}, głośność ${Math.round(settings.volume * 100)}%)`);
@@ -76,6 +80,8 @@ function disarm(reason) {
   save();
   $('ringing').hidden = true;
   ringStartedAt = 0;
+  snoozeUntil = null;
+  $('resume').hidden = true;
   log(`ROZBROJONY (${reason})`);
   updateWakeLock();
   render();
@@ -90,8 +96,11 @@ function changed() {
 
 function tick() {
   const now = Date.now();
-  if (engine?.tick(now)) {
+  const t = engine?.tick(now);
+  if (t === 'missed') { disarm('alarm przepadł'); return; }
+  if (t === 'ring') {
     ringStartedAt = now;
+    snoozeUntil = null;
     log('DZWONI');
     $('ringTime').textContent = hm(new Date());
     $('snoozeBtn').textContent = `Drzemka ${settings.snooze} min`;
@@ -100,22 +109,30 @@ function tick() {
   if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) disarm(`dzwonił ${settings.maxRing} min`);
 }
 
+const wantWakeLock = () => isArmed() && settings.keepScreen && document.visibilityState === 'visible';
 async function updateWakeLock() {
-  const want = isArmed() && settings.keepScreen && document.visibilityState === 'visible';
-  if (want && !wakeLock && 'wakeLock' in navigator) {
+  if (wantWakeLock() && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
+    wakeLockPending = true;
     try {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      const lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      wakeLock = lock;
       log('ekran nie wygaśnie');
-    } catch (e) { log(`blokada wygaszania: ${e.name}`); }
-  } else if (!want && wakeLock) {
+    } catch (e) { log(`blokada wygaszania: ${e?.name}`); }
+    wakeLockPending = false;
+  }
+  if (!wantWakeLock() && wakeLock) {
     wakeLock.release().catch(() => {});
     wakeLock = null;
   }
 }
 
 // ---------- widok ----------
-function showProblem(t) { $('problem').textContent = `⚠︎ ${t}`; $('problem').hidden = false; }
+function showProblem(t) {
+  $('problemText').textContent = `⚠︎ ${t}`;
+  $('resume').hidden = !isArmed() || engine.ringing;
+  $('problem').hidden = false;
+}
 function hideProblem() { $('problem').hidden = true; }
 
 function render() {
@@ -151,6 +168,11 @@ function renderGoal(nextIso) {
   const g = settings.goal;
   const step = S.goalStep(g);
   const abs = Math.abs(step);
+  if (Math.abs(S.parseHM(g.to) - S.parseHM(g.from)) > 720) {
+    $('goalSummary').textContent = '⚠︎ Cel przechodzi przez północ: plan pójdzie „przez dzień”. Ustaw godziny tego samego poranka.';
+    $('plan').innerHTML = '';
+    return;
+  }
   const stepText = Number.isInteger(abs) ? `${abs}` : `średnio ${abs.toFixed(1).replace('.', ',')}`;
   $('goalSummary').textContent = step === 0 ? 'Godziny „teraz” i „chcę” są takie same.'
     : `Codziennie o ${stepText} min ${step < 0 ? 'wcześniej' : 'później'}. ${g.from} w ${shortDate(g.start)}, cel ${g.to} od ${shortDate(S.goalEndDate(g))}.`;
@@ -179,8 +201,8 @@ function fillSounds() {
   const opts = SOUNDS.map((s) => `<option value="${s.id}">${s.name}</option>`);
   if (custom) opts.push(`<option value="custom">Własny: ${custom.name.replace(/[<>&"]/g, '')}</option>`);
   $('sound').innerHTML = opts.join('');
-  if (settings.sound === 'custom' && !custom) settings.sound = 'chime';
-  $('sound').value = settings.sound;
+  // Nie zmieniaj settings.sound: własny plik wczytuje się asynchronicznie (zapasowy dźwięk wybiera currentCycle).
+  $('sound').value = settings.sound === 'custom' && !custom ? 'chime' : settings.sound;
   $('customName').textContent = custom ? custom.name : '';
   $('customDelete').hidden = !custom;
 }
@@ -192,6 +214,7 @@ async function decodeCustom(name, data) {
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
   let cycle = mixdown(channels);
   if (cycle.length > CUSTOM_MAX_SECONDS * SAMPLE_RATE) cycle = normalize(cycle.slice(0, CUSTOM_MAX_SECONDS * SAMPLE_RATE));
+  if (cycle.length < SAMPLE_RATE / 2 || !cycle.some((x) => x !== 0)) throw new Error('plik jest pusty albo cichy');
   return { name, cycle };
 }
 
@@ -225,6 +248,7 @@ function bind() {
   $('snoozeBtn').addEventListener('click', () => {
     const at = new Date(Date.now() + settings.snooze * 60000);
     engine.snooze(at);
+    snoozeUntil = at;
     $('ringing').hidden = true;
     settings.armedFor = at.toISOString();
     save();
@@ -248,7 +272,7 @@ function bind() {
   $('volume').addEventListener('change', changed);
   $('fade').addEventListener('change', () => { settings.fade = $('fade').checked; changed(); });
   $('snooze').addEventListener('change', () => { settings.snooze = Number($('snooze').value); save(); });
-  $('maxRing').addEventListener('change', () => { settings.maxRing = Number($('maxRing').value); save(); });
+  $('maxRing').addEventListener('change', () => { settings.maxRing = Number($('maxRing').value); changed(); });
   $('engine').addEventListener('change', () => {
     const wasArmed = isArmed();
     settings.engine = $('engine').value;
@@ -261,6 +285,11 @@ function bind() {
   $('customFile').addEventListener('change', async () => {
     const file = $('customFile').files[0];
     if (!file) return;
+    if (file.size > CUSTOM_MAX_BYTES) {
+      showProblem('Plik jest za duży (najwyżej 40 MB). Wybierz krótszy dźwięk.');
+      $('customFile').value = '';
+      return;
+    }
     try {
       const data = await file.arrayBuffer();
       custom = await decodeCustom(file.name, data);
@@ -272,18 +301,29 @@ function bind() {
       render();
       if (isArmed()) showProblem('Nowy dźwięk zadziała po ponownym uzbrojeniu: naciśnij Rozbrój i Uzbrój.');
     } catch (e) {
-      showProblem(`Nie udało się wczytać pliku (${e.name || e}).`);
+      showProblem(`Nie udało się wczytać pliku (${e?.message || e?.name || e}).`);
     }
     $('customFile').value = '';
   });
-  $('customDelete').addEventListener('click', async () => {
-    await store.deleteCustomSound();
+  $('customDelete').addEventListener('click', () => {
     custom = null;
     if (settings.sound === 'custom') settings.sound = 'chime';
-    save();
     fillSounds();
-    changed();
+    changed(); // przed await: ponowne uzbrojenie musi paść w geście
+    store.deleteCustomSound().catch((e) => log(`usuwanie dźwięku: ${e}`));
   });
+  $('resume').addEventListener('click', () => { engine?.resume(); hideProblem(); log('WZNOWIONO'); });
+
+  // Przyciski na słuchawkach / ekranie blokady: w czasie dzwonienia wyłączają alarm,
+  // w nocy są ignorowane (przypadkowe wciśnięcie nie zatrzyma cichej pętli).
+  if ('mediaSession' in navigator) {
+    const press = (what) => () => {
+      log(`przycisk: ${what}`);
+      if (engine?.ringing) disarm(`przycisk ${what}`);
+    };
+    for (const a of ['pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, press(a)); } catch { /* brak obsługi */ }
+    try { navigator.mediaSession.setActionHandler('play', () => engine?.resume()); } catch { /* brak obsługi */ }
+  }
 
   document.querySelector('details.card').addEventListener('toggle', () => { $('log').textContent = store.readLog(); });
   $('logCopy').addEventListener('click', async () => {
