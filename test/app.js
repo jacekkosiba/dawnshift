@@ -219,7 +219,9 @@ function startNight(v) {
   }
   run.timer = setTimeout(() => checkDue('setTimeout'), delaySec * 1000);
   mediaSession();
-  status(`Test nocny ${v}: teraz włącz YouTube i „Dźwięki w tle”, zablokuj iPada.`);
+  wakeLock();
+  status($('wake').checked ? `Test nocny ${v}: włącz YouTube i „Dźwięki w tle”, wróć tutaj i NIE blokuj iPada.`
+    : `Test nocny ${v}: teraz włącz YouTube i „Dźwięki w tle”, zablokuj iPada.`);
 }
 function ringNight() {
   setSession('playback');
