@@ -8,6 +8,9 @@
 // - 5 pudeł z rzędu zeruje punkty.
 // - Pierwszy idealny dzień na godzinie docelowej (koniec planu): jednorazowo +300.
 // - Dni bez wpisu liczą się jako pudło dopiero, gdy minęły (dzisiejszy dzień czeka na wpis).
+// - Punkty liczą się od `scoreFrom` (dzień włączenia planu): przesunięcie startu planu wstecz
+//   nie tworzy pudeł, których nie dało się uniknąć.
+// Nazwy ocen i odznak tłumaczy UI (i18n: tier_<id>, badge_<id>).
 
 import { addDays, daysBetween, planDay } from './schedule.js';
 
@@ -37,7 +40,8 @@ export const tierFor = (dev) => TIERS.find((t) => dev <= t.max);
 
 // Wynik planu do dnia `todayIso` włącznie (dzisiaj tylko, jeśli jest wpis).
 // checkins: { 'RRRR-MM-DD': { wake: minuty, target?: minuty } }; target zapisany przy wpisie ma pierwszeństwo.
-export function scorePlan(plan, checkins, todayIso) {
+export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start) {
+  const from = scoreFrom > plan.start ? scoreFrom : plan.start;
   const days = [];
   let committed = 0; // punkty spoza bieżącej serii idealnych
   let runSum = 0; // suma punktów bazowych bieżącej serii
@@ -53,9 +57,9 @@ export function scorePlan(plan, checkins, todayIso) {
   const total = () => committed + runSum * streakMultiplier(runLen);
 
   const last = checkins[todayIso] ? todayIso : addDays(todayIso, -1);
-  const n = daysBetween(plan.start, last);
+  const n = daysBetween(from, last);
   for (let i = 0; i <= n; i++) {
-    const iso = addDays(plan.start, i);
+    const iso = addDays(from, i);
     const pd = planDay(plan, iso);
     const entry = checkins[iso];
     const target = entry?.target ?? pd.minutes;
@@ -118,7 +122,11 @@ export function scorePlan(plan, checkins, todayIso) {
 }
 
 // Czy wpis dla dnia `iso` można dodać/zmienić dzisiaj (`todayIso`).
-export function canCheckIn(plan, iso, todayIso) {
+export function canCheckIn(plan, iso, todayIso, scoreFrom = plan.start) {
   const back = daysBetween(iso, todayIso);
-  return back >= 0 && back <= EDITABLE_DAYS_BACK && daysBetween(plan.start, iso) >= 0;
+  const from = scoreFrom > plan.start ? scoreFrom : plan.start;
+  return back >= 0 && back <= EDITABLE_DAYS_BACK && daysBetween(from, iso) >= 0;
 }
+
+// Wpis z poprawnymi liczbami (stary albo ręcznie zmieniony zapis nie może zepsuć wyniku).
+export const isValidCheckin = (c) => !!c && Number.isFinite(c.wake) && (c.target === undefined || Number.isFinite(c.target));

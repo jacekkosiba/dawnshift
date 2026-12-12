@@ -8,7 +8,8 @@ test('wykres: schodki, etykiety, znacznik dnia', () => {
   assert.equal((svg.match(/ H/g) || []).length, 37); // 36 kroków + poziom celu
   assert.match(svg, />10:00</);
   assert.match(svg, />7:00</);
-  assert.match(svg, />dzień 36</);
+  assert.match(svg, />day 36</);
+  assert.match(planChartSVG(plan, null, { day: (n) => `dzień ${n}`, daily: 'codziennie' }), />dzień 36</);
   assert.match(svg, /<circle class="now"/);
   assert.doesNotMatch(svg, /NaN/);
   assert.doesNotMatch(planChartSVG(plan), /<circle/);

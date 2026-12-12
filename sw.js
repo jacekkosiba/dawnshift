@@ -4,7 +4,7 @@
 const SCOPE = new URL(self.registration.scope);
 const CACHE = `dawnshift:${SCOPE.pathname}`;
 const ASSETS = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/chart.js', 'js/engines.js', 'js/score.js', 'js/schedule.js', 'js/sounds.js', 'js/store.js', 'js/wav.js'];
+  'js/app.js', 'js/chart.js', 'js/engines.js', 'js/i18n.js', 'js/score.js', 'js/schedule.js', 'js/sounds.js', 'js/store.js', 'js/wav.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

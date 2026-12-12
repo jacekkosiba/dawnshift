@@ -9,6 +9,7 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
 - `index.html`, `app.css`, `js/`: aplikacja (ES modules, bez budowania).
   - `js/schedule.js`: plan pobudek (from → to, dzienna zmiana `step`, liczba dni wyliczana), czyste funkcje.
   - `js/chart.js`: wykres planu (SVG jako tekst).
+  - `js/i18n.js`: wszystkie teksty UI (en domyślny, pl); nowy tekst = klucz w obu słownikach (test pilnuje).
   - `js/score.js`: punkty za pobudki (oceny, serie, zerowanie, odznaki). Zasady punktów zmienia tylko użytkownik.
   - `js/sounds.js`: syntezowane sygnały, głośność, narastanie (`buildRing`: intro + pętla).
   - `js/engines.js`: wymienne silniki odtwarzania (`loop` = cicha pętla + zegar JS, `webaudio`).

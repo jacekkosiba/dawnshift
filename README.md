@@ -10,6 +10,8 @@ Budzik na iPada działający jako strona internetowa (PWA, ikona na ekranie pocz
 - **punkty**: rano zapisujesz realną godzinę pobudki; im bliżej celu, tym więcej punktów, serie idealnych dni ×2/×3,
   5 pudeł z rzędu zeruje wynik, odznaki (zasady w aplikacji i w `js/score.js`).
 
+Język aplikacji: angielski (domyślnie) albo polski, przełącznik EN / PL w nagłówku (`js/i18n.js`).
+
 Zrzuty: [plan](docs/screenshots/plan.png), [dashboard](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png).
 
 Adresy:

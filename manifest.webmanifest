@@ -1,8 +1,8 @@
 {
   "name": "Dawnshift",
   "short_name": "Dawnshift",
-  "description": "Budzik w słuchawkach, który stopniowo przesuwa godzinę pobudki",
-  "lang": "pl",
+  "description": "Headphone alarm clock that gradually shifts your wake-up time",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

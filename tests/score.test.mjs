@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deviation, tierFor, scorePlan, streakMultiplier, canCheckIn, GOAL_BONUS } from '../js/score.js';
+import { deviation, tierFor, scorePlan, streakMultiplier, canCheckIn, isValidCheckin, GOAL_BONUS } from '../js/score.js';
 import { addDays, parseHM } from '../js/schedule.js';
 
 const plan = { from: '10:00', to: '7:00', start: '2026-12-13', step: 5 }; // dzień i: 600 − 5i
@@ -97,4 +97,24 @@ test('plan jeszcze nie ruszył: pusty wynik', () => {
   const s = scorePlan(plan, {}, addDays(plan.start, -3));
   assert.equal(s.days.length, 0);
   assert.equal(s.total, 0);
+});
+
+test('scoreFrom: start przesunięty wstecz nie tworzy pudeł', () => {
+  const earlier = { ...plan, start: addDays(plan.start, -4) };
+  const c = { [plan.start]: { wake: 600, target: 600 } };
+  const s = scorePlan(earlier, c, plan.start, plan.start);
+  assert.equal(s.days.length, 1);
+  assert.equal(s.total, 100);
+  assert.equal(canCheckIn(earlier, addDays(plan.start, -1), plan.start, plan.start), false);
+  // start przesunięty później: liczy się od nowego startu
+  const later = { ...plan, start: addDays(plan.start, 2) };
+  assert.equal(scorePlan(later, make([0, 0, 0]), addDays(plan.start, 2), plan.start).days.length, 1);
+});
+
+test('walidacja wpisu', () => {
+  assert.equal(isValidCheckin({ wake: 420 }), true);
+  assert.equal(isValidCheckin({ wake: 420, target: 400 }), true);
+  assert.equal(isValidCheckin({ wake: 'x' }), false);
+  assert.equal(isValidCheckin({ wake: 420, target: null }), false);
+  assert.equal(isValidCheckin(null), false);
 });

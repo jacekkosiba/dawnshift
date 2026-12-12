@@ -1,0 +1,338 @@
+// Teksty aplikacji: angielski (domyślny) i polski.
+// t(key, params) podstawia {nazwa}; wartości-funkcje dostają params (odmiana liczebników).
+// Teksty z HTML: atrybuty data-i18n (textContent) i data-i18n-html (zaufany HTML ze słownika).
+
+export const LANGS = ['en', 'pl'];
+export const DEFAULT_LANG = 'en';
+
+const en = {
+  // ogólne
+  cancel: 'Cancel',
+  delete: 'Delete',
+  min: '{n} min',
+  daysWord: ({ n }) => (n === 1 ? 'day' : 'days'),
+  nDays: ({ n }) => `${n} ${n === 1 ? 'day' : 'days'}`,
+  afterDays: ({ n }) => (n === 1 ? 'after 1 day' : `after ${n} days`),
+  today: 'today',
+  tomorrow: 'tomorrow',
+  yesterday: 'yesterday',
+  dayBeforeYesterday: 'the day before yesterday',
+  inHM: 'in {h} h {m} min',
+  inM: 'in {m} min',
+
+  // ekran planu
+  newPlan: 'New wake-up plan',
+  changePlan: 'Change plan',
+  fromNow: 'I wake up now at',
+  fromStart: 'Plan starts at',
+  to: 'I want to wake at',
+  step: 'Daily change',
+  stepNote: 'minutes a day · suggested 5',
+  days: 'Time to goal',
+  start: 'First day',
+  dayByDay: 'Day-by-day plan',
+  startPlan: 'Start plan',
+  savePlan: 'Save plan',
+  crossesMidnight: 'The plan crosses midnight. Set both times on the same morning.',
+  summaryFixed: 'Fixed wake-up at <b>{to}</b> every day from {date}.',
+  summary: 'From <b>{from}</b> to <b>{to}</b>: every day <b>{step} min</b> {dir}.<br>Goal: {date}, {after}.',
+  earlier: 'earlier',
+  later: 'later',
+
+  // dashboard: pobudka
+  todaysWake: "Today's wake-up",
+  wakeOn: 'Wake-up: {ago}, {date}',
+  checkinTarget: 'Target for this day: {t}. When did you actually get up?',
+  wokeNow: "I'm up now",
+  wokeSave: 'Save this time',
+  nextWake: 'Next wake-up',
+  lost: "The app was closed, so the alarm won't ring. Arm it again.",
+  arm: 'Arm for tonight',
+  armedFor: 'Armed for',
+  armedAt: '{t}, {rel}',
+  armedHint: "Keep the app open. You can lock the iPad, but don't swipe the app away. Headphones must stay connected.",
+  disarm: 'Disarm',
+  resume: 'Resume',
+  mediaArtist: 'Wake-up at {t}',
+
+  // punkty
+  points: 'Points',
+  score: 'Score',
+  streak: 'Streak',
+  misses: 'Misses in a row',
+  missesNote: '5 resets the score',
+  best: 'Best',
+  bestThis: 'this plan',
+  bestPrev: 'previous plans',
+  streakNoteBase: '×2 from 3 days',
+  streakNote: ({ m, n }) => (n ? `×${m} · ×3 in ${n}` : `×${m}`),
+  scoreFrom: 'Points count from the first day of the plan ({date}).',
+  noEntries: 'No entries yet. In the morning, log when you got up.',
+  lastEntry: '{Ago}: {wake} (target {target}) · {tier} +{base}',
+  goalBonus: 'goal reached +{n}',
+  scoreReset: 'score reset',
+  fix: 'Fix: {ago}',
+  add: 'Add: {ago}',
+  tier_perfect: 'Perfect',
+  tier_close: 'Close',
+  tier_fair: 'Fair',
+  tier_poor: 'Poor',
+  tier_miss: 'Miss',
+  tier_none: 'No entry',
+  badge_first: 'First entry',
+  badge_run3: '3 perfect in a row',
+  badge_run5: '5 perfect in a row',
+  badge_week: 'A week without a miss',
+  badge_ten: '10 perfect days',
+  badge_goal: 'Goal reached',
+  rules: 'Scoring rules',
+  rulesIntro: 'Each morning, log when you actually got up. What counts is how late you were against that day\'s target; up to 15 min early counts as on time.',
+  rulesStreak: 'Perfect streak: from the 3rd day the whole streak counts ×2, from the 5th day ×3 (retroactively). Reaching the goal: +300 once.',
+  rulesReset: '5 misses in a row reset the score. A day without an entry is a miss; you can add or fix entries up to 2 days back.',
+
+  // dashboard: plan
+  plan: 'Plan',
+  day: 'Day',
+  dayStart: 'Start',
+  daysToGoal: ({ n }) => `${n} ${n === 1 ? 'day' : 'days'} to goal`,
+  ofN: 'of {n}',
+  goalReached: 'goal reached',
+  planStarts: 'plan starts {date}',
+  fixedTime: 'fixed time',
+  statStart: 'Start',
+  statNow: 'Now',
+  statGoal: 'Goal',
+  statChange: 'Change',
+  dashFixed: 'Wake-up every day at {t}.',
+  dashDone: 'Plan finished. The alarm stays at {t}.',
+  dashEnds: 'Plan ends: {date}. After that the alarm stays at {t}.',
+  endPlan: 'End plan',
+  confirmEnd: 'End the plan? The alarm will be disarmed.',
+  chartDay: 'day {n}',
+  chartDaily: 'every day',
+
+  // dźwięk
+  sound: 'Sound',
+  signal: 'Sound',
+  preview: '▶ Preview',
+  ownFile: 'Own file',
+  choose: 'Choose…',
+  own: 'Own: {name}',
+  volume: 'Volume',
+  volumeHint: "This is a share of the iPad's volume: keep the iPad volume buttons at a steady level and set the alarm volume here.",
+  fade: 'Gentle 30 s fade-in',
+  snooze: 'Snooze',
+  maxRing: 'Ring at most',
+  sound_chime: 'Chimes',
+  sound_gentle: 'Gentle melody',
+  sound_birds: 'Birds',
+  sound_beep: 'Beeps',
+  sound_bell: 'Alarm bell',
+
+  // zaawansowane
+  advanced: 'Advanced',
+  playback: 'Playback',
+  engine_loop: 'Silent loop + timer (method 2)',
+  engine_webaudio: 'Web Audio (method 3; may use the speaker)',
+  keepScreen: 'Keep the screen on while armed',
+  keepScreenHint: "If the alarm doesn't ring with the iPad locked, leave the screen on: the app always works in the foreground.",
+  copyLog: 'Copy log',
+  clearLog: 'Clear',
+  soundTest: 'Sound test',
+
+  // dzwonienie
+  goodMorning: 'Good morning',
+  ringDay: 'Day {i} of {n}',
+  snoozeN: 'Snooze {n} min',
+  stop: 'Turn off',
+
+  // problemy
+  p_interrupted: "Playback stopped (headphones disconnected or another sound). The alarm won't use the speaker: reconnect the headphones and tap “Resume”.",
+  p_cantPlay: "Can't play sound ({err}).",
+  p_error: 'Playback error ({err}).',
+  p_missedAsleep: "The {t} alarm didn't ring: the iPad put the app to sleep.",
+  p_missedHalted: "The alarm didn't ring: playback had been stopped (headphones disconnected?).",
+  p_suspended: 'Sound was paused by the system.',
+  p_noAudio: 'Could not start sound: tap “Disarm” and “Arm for tonight”.',
+  p_fileTooBig: 'The file is too large (max 40 MB). Choose a shorter sound.',
+  p_fileError: "Couldn't load the file ({err}).",
+  p_fileEmpty: 'the file is empty or silent',
+  p_rearmSound: 'The new sound will be used after re-arming: tap Disarm and Arm.',
+  p_copy: "Couldn't copy the log.",
+};
+
+const pl = {
+  cancel: 'Anuluj',
+  delete: 'Usuń',
+  min: '{n} min',
+  daysWord: ({ n }) => (n === 1 ? 'dzień' : 'dni'),
+  nDays: ({ n }) => `${n} ${n === 1 ? 'dzień' : 'dni'}`,
+  afterDays: ({ n }) => (n === 1 ? 'po 1 dniu' : `po ${n} dniach`),
+  today: 'dziś',
+  tomorrow: 'jutro',
+  yesterday: 'wczoraj',
+  dayBeforeYesterday: 'przedwczoraj',
+  inHM: 'za {h} h {m} min',
+  inM: 'za {m} min',
+
+  newPlan: 'Nowy plan pobudki',
+  changePlan: 'Zmiana planu',
+  fromNow: 'Teraz wstaję o',
+  fromStart: 'Start planu o',
+  to: 'Chcę wstawać o',
+  step: 'Dzienna zmiana',
+  stepNote: 'minut dziennie · sugerowane 5',
+  days: 'Czas dojścia',
+  start: 'Pierwszy dzień',
+  dayByDay: 'Plan dzień po dniu',
+  startPlan: 'Włącz plan',
+  savePlan: 'Zapisz plan',
+  crossesMidnight: 'Plan przechodzi przez północ. Ustaw obie godziny tego samego poranka.',
+  summaryFixed: 'Stała pobudka o <b>{to}</b> codziennie od {date}.',
+  summary: 'Od <b>{from}</b> do <b>{to}</b>: codziennie o <b>{step} min</b> {dir}.<br>Cel: {date}, {after}.',
+  earlier: 'wcześniej',
+  later: 'później',
+
+  todaysWake: 'Dzisiejsza pobudka',
+  wakeOn: 'Pobudka: {ago}, {date}',
+  checkinTarget: 'Cel na ten dzień: {t}. O której naprawdę wstałeś?',
+  wokeNow: 'Wstałem teraz',
+  wokeSave: 'Zapisz tę godzinę',
+  nextWake: 'Następna pobudka',
+  lost: 'Aplikacja była zamknięta, więc alarm nie zagra. Uzbrój budzik ponownie.',
+  arm: 'Uzbrój na noc',
+  armedFor: 'Uzbrojony na',
+  armedAt: '{t}, {rel}',
+  armedHint: 'Zostaw aplikację otwartą. Możesz zablokować iPada, ale nie zamykaj aplikacji gestem w górę. Słuchawki mają być połączone.',
+  disarm: 'Rozbrój',
+  resume: 'Wznów',
+  mediaArtist: 'Pobudka o {t}',
+
+  points: 'Punkty',
+  score: 'Wynik',
+  streak: 'Seria',
+  misses: 'Pudła z rzędu',
+  missesNote: '5 zeruje wynik',
+  best: 'Rekord',
+  bestThis: 'w tym planie',
+  bestPrev: 'z poprzednich planów',
+  streakNoteBase: '×2 od 3 dni',
+  streakNote: ({ m, n }) => (n ? `×${m} · ×3 za ${n}` : `×${m}`),
+  scoreFrom: 'Punkty liczą się od pierwszego dnia planu ({date}).',
+  noEntries: 'Brak wpisów. Rano zapisz, o której wstałeś.',
+  lastEntry: '{Ago}: {wake} (cel {target}) · {tier} +{base}',
+  goalBonus: 'cel osiągnięty +{n}',
+  scoreReset: 'wynik wyzerowany',
+  fix: 'Popraw: {ago}',
+  add: 'Uzupełnij: {ago}',
+  tier_perfect: 'Idealnie',
+  tier_close: 'Blisko',
+  tier_fair: 'Nieźle',
+  tier_poor: 'Słabo',
+  tier_miss: 'Pudło',
+  tier_none: 'Brak wpisu',
+  badge_first: 'Pierwszy wpis',
+  badge_run3: 'Seria 3 × idealnie',
+  badge_run5: 'Seria 5 × idealnie',
+  badge_week: 'Tydzień bez pudła',
+  badge_ten: '10 idealnych dni',
+  badge_goal: 'Cel osiągnięty',
+  rules: 'Zasady punktów',
+  rulesIntro: 'Rano zapisz godzinę, o której naprawdę wstałeś. Liczy się spóźnienie względem celu na ten dzień; pobudka do 15 min przed celem liczy się jak o czasie.',
+  rulesStreak: 'Seria idealnych dni: od 3. dnia cała seria liczy się ×2, od 5. dnia ×3 (także wstecz). Dojście do celu: jednorazowo +300.',
+  rulesReset: '5 pudeł z rzędu zeruje wynik. Dzień bez wpisu to pudło; wpis można dodać lub poprawić do 2 dni wstecz.',
+
+  plan: 'Plan',
+  day: 'Dzień',
+  dayStart: 'Start',
+  daysToGoal: ({ n }) => `${n} ${n === 1 ? 'dzień' : 'dni'} do celu`,
+  ofN: 'z {n}',
+  goalReached: 'cel osiągnięty',
+  planStarts: 'plan rusza {date}',
+  fixedTime: 'stała godzina',
+  statStart: 'Start',
+  statNow: 'Teraz',
+  statGoal: 'Cel',
+  statChange: 'Zmiana',
+  dashFixed: 'Pobudka codziennie o {t}.',
+  dashDone: 'Plan zakończony. Budzik zostaje na {t}.',
+  dashEnds: 'Koniec planu: {date}. Potem budzik zostaje na {t}.',
+  endPlan: 'Zakończ plan',
+  confirmEnd: 'Zakończyć plan? Budzik zostanie rozbrojony.',
+  chartDay: 'dzień {n}',
+  chartDaily: 'codziennie',
+
+  sound: 'Dźwięk',
+  signal: 'Sygnał',
+  preview: '▶ Odsłuchaj',
+  ownFile: 'Własny plik',
+  choose: 'Wybierz…',
+  own: 'Własny: {name}',
+  volume: 'Głośność',
+  volumeHint: 'To część głośności iPada: ustaw przyciski głośności iPada na stałym poziomie, a tu dobierz głośność alarmu.',
+  fade: 'Łagodne narastanie przez 30 s',
+  snooze: 'Drzemka',
+  maxRing: 'Dzwoń najwyżej',
+  sound_chime: 'Dzwonki',
+  sound_gentle: 'Łagodna melodia',
+  sound_birds: 'Ptaki',
+  sound_beep: 'Pikanie',
+  sound_bell: 'Dzwonek budzika',
+
+  advanced: 'Zaawansowane',
+  playback: 'Odtwarzanie',
+  engine_loop: 'Cicha pętla + zegar (sposób 2)',
+  engine_webaudio: 'Web Audio (sposób 3; może zagrać z głośnika)',
+  keepScreen: 'Nie wygaszaj ekranu, gdy budzik jest uzbrojony',
+  keepScreenHint: 'Gdy alarm nie gra przy zablokowanym iPadzie, zostaw włączony ekran: aplikacja na wierzchu działa zawsze.',
+  copyLog: 'Kopiuj dziennik',
+  clearLog: 'Wyczyść',
+  soundTest: 'Test dźwięku',
+
+  goodMorning: 'Dzień dobry',
+  ringDay: 'Dzień {i} z {n}',
+  snoozeN: 'Drzemka {n} min',
+  stop: 'Wyłącz',
+
+  p_interrupted: 'Odtwarzanie przerwane (rozłączone słuchawki albo inny dźwięk). Alarm nie zagra z głośnika: połącz słuchawki i naciśnij „Wznów”.',
+  p_cantPlay: 'Nie można odtworzyć dźwięku ({err}).',
+  p_error: 'Błąd odtwarzania ({err}).',
+  p_missedAsleep: 'Alarm o {t} nie zagrał: iPad uśpił aplikację.',
+  p_missedHalted: 'Alarm nie zagrał: odtwarzanie było przerwane (słuchawki rozłączone?).',
+  p_suspended: 'Dźwięk wstrzymany przez system.',
+  p_noAudio: 'Nie udało się włączyć dźwięku: naciśnij „Rozbrój” i „Uzbrój na noc”.',
+  p_fileTooBig: 'Plik jest za duży (najwyżej 40 MB). Wybierz krótszy dźwięk.',
+  p_fileError: 'Nie udało się wczytać pliku ({err}).',
+  p_fileEmpty: 'plik jest pusty albo cichy',
+  p_rearmSound: 'Nowy dźwięk zadziała po ponownym uzbrojeniu: naciśnij Rozbrój i Uzbrój.',
+  p_copy: 'Nie udało się skopiować dziennika.',
+};
+
+export const DICTS = { en, pl };
+export const LOCALES = { en: 'en-GB', pl: 'pl-PL' };
+
+let lang = DEFAULT_LANG;
+export const setLang = (l) => { lang = LANGS.includes(l) ? l : DEFAULT_LANG; };
+export const getLang = () => lang;
+export const locale = () => LOCALES[lang];
+
+export function t(key, params = {}, l = lang) {
+  const v = DICTS[l][key] ?? DICTS.en[key];
+  if (v === undefined) return key;
+  if (typeof v === 'function') return v(params);
+  return v.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+}
+
+// Tekst HTML (zaufany słownik) z podstawionymi wartościami, które są escapowane.
+export function tHTML(key, params = {}, l = lang) {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const safe = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, esc(v)]));
+  return t(key, safe, l);
+}
+
+// Teksty w HTML: <el data-i18n="klucz"> i <el data-i18n-html="klucz">.
+export function applyStatic(root = document) {
+  root.documentElement && (root.documentElement.lang = lang);
+  root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  root.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+}

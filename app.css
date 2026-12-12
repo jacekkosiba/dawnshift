@@ -202,3 +202,8 @@ input.time.inline { width: 9ch; font-size: 1.6rem; padding: 2px 0; }
   .score { grid-template-columns: 1fr 1fr; row-gap: 14px; }
   .days { grid-template-columns: repeat(7, 1fr); }
 }
+
+/* ---- język ---- */
+.brand .lang { margin-left: auto; display: inline-flex; border: var(--line) solid var(--ink); border-radius: 6px; overflow: hidden; }
+.brand .lang button { font: .78rem var(--mono); letter-spacing: .1em; color: var(--ink); background: var(--bg); border: 0; padding: 5px 9px; }
+.brand .lang button.on { background: var(--ink); color: var(--bg); }

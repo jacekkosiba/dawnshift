@@ -3,7 +3,9 @@ import { planList, planDays, parseHM, formatHM } from './schedule.js';
 
 const W = 600, H = 150, L = 52, R = 14, T = 16, B = 26;
 
-export function planChartSVG(plan, markIndex = null) {
+// labels: { day: (n) => 'dzień n', daily: 'codziennie' } — teksty osi w wybranym języku.
+const DEFAULT_LABELS = { day: (n) => `day ${n}`, daily: 'every day' };
+export function planChartSVG(plan, markIndex = null, labels = DEFAULT_LABELS) {
   const list = planList(plan);
   const days = Math.max(1, planDays(plan));
   const a = parseHM(plan.from), b = parseHM(plan.to);
@@ -22,8 +24,8 @@ export function planChartSVG(plan, markIndex = null) {
     `<line class="grid" x1="${L}" x2="${W - R}" y1="${r1(y(b))}" y2="${r1(y(b))}"/>`,
     `<text x="${L - 8}" y="${r1(y(a)) + 4}" text-anchor="end">${formatHM(a)}</text>`,
     a !== b ? `<text x="${L - 8}" y="${r1(y(b)) + 4}" text-anchor="end">${formatHM(b)}</text>` : '',
-    `<text x="${L}" y="${H - 6}">dzień 0</text>`,
-    `<text x="${W - R}" y="${H - 6}" text-anchor="end">${planDays(plan) ? `dzień ${planDays(plan)}` : 'codziennie'}</text>`,
+    `<text x="${L}" y="${H - 6}">${labels.day(0)}</text>`,
+    `<text x="${W - R}" y="${H - 6}" text-anchor="end">${planDays(plan) ? labels.day(planDays(plan)) : labels.daily}</text>`,
     `<path class="line" d="${d}"/>`,
   ];
   if (markIndex !== null && list[markIndex]) {

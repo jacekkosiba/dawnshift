@@ -3,7 +3,7 @@
 //       (iOS wymaga gestu do startu dźwięku)
 //   tick(now) → null | 'ring' (właśnie zaczęło dzwonić) | 'missed' (alarm nie zagrał; powód w hakach)
 //   snooze(at: Date), stop(), resume() (gest: wznów po przerwaniu)
-// Haki: onEvent(text) do dziennika, onProblem(text) przy przerwaniu odtwarzania.
+// Haki: onEvent(text) do dziennika, onProblem(key, params) przy przerwaniu odtwarzania (klucz i18n p_*).
 //
 // Zasada: alarm gra tylko w słuchawkach. Rozłączenie słuchawek Bluetooth zatrzymuje element <audio>;
 // wtedy nie wznawiamy go sami, bo dźwięk poszedłby z głośnika iPada.
@@ -28,12 +28,12 @@ class Base {
     this.armed = false;
   }
   event(t) { this.hooks.onEvent?.(t); }
-  problem(t) { this.hooks.onProblem?.(t); }
+  problem(key, params) { this.hooks.onProblem?.(key, params); }
   tick(now = Date.now()) {
     if (!this.armed || this.ringing || !this.at || now < this.at.getTime()) return null;
     const late = now - this.at.getTime();
     if (this.requiresJs && late > MAX_LATE_MS) {
-      this.problem(`Alarm o ${this.at.toLocaleTimeString('pl-PL', { hour: 'numeric', minute: '2-digit' })} nie zagrał: iPad uśpił aplikację.`);
+      this.problem('p_missedAsleep', { t: `${this.at.getHours()}:${String(this.at.getMinutes()).padStart(2, '0')}` });
       this.stop();
       return 'missed';
     }
@@ -55,10 +55,10 @@ export class LoopEngine extends Base {
     audio.addEventListener('pause', () => {
       if (this.armed && !audio.ended && performance.now() - this.switchedAt > 1500) {
         this.halted = true;
-        this.problem('Odtwarzanie przerwane (rozłączone słuchawki albo inny dźwięk). Alarm nie zagra z głośnika: połącz słuchawki i naciśnij „Wznów”.');
+        this.problem('p_interrupted');
       }
     });
-    audio.addEventListener('error', () => this.armed && this.problem(`Błąd odtwarzania (${audio.error?.code}).`));
+    audio.addEventListener('error', () => this.armed && this.problem('p_error', { err: audio.error?.code }));
   }
   url(parts, sr) {
     const u = URL.createObjectURL(new Blob([encodeWavParts(sr, parts)], { type: 'audio/wav' }));
@@ -72,7 +72,7 @@ export class LoopEngine extends Base {
     this.audio.src = src;
     this.audio.play().then(
       () => this.event(`${label}: gra`),
-      (e) => { if (e.name !== 'AbortError') this.problem(`${label}: nie można odtworzyć (${e.name}).`); },
+      (e) => { if (e.name !== 'AbortError') { this.event(`${label}: błąd ${e.name}`); this.problem('p_cantPlay', { err: e.name }); } },
     );
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
@@ -91,7 +91,7 @@ export class LoopEngine extends Base {
   }
   startRing() {
     if (this.halted) {
-      this.problem('Alarm nie zagrał: odtwarzanie było przerwane (słuchawki rozłączone?).');
+      this.problem('p_missedHalted');
       return false;
     }
     this.play(this.ringUrl, 'dzwonienie');
@@ -134,7 +134,7 @@ export class WebAudioEngine extends Base {
         // Po wstrzymaniu zegar audio stał: zaplanuj od nowa względem prawdziwej godziny.
         if (wasRunning && this.armed && !this.ringing) this.schedule(this.at);
         wasRunning = true;
-      } else if (this.armed) this.problem('Dźwięk wstrzymany przez system.');
+      } else if (this.armed) this.problem('p_suspended');
     };
     const keep = ctx.createBufferSource();
     keep.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -146,7 +146,7 @@ export class WebAudioEngine extends Base {
   wake() {
     const ctx = this.ctx;
     ctx.resume().catch(() => {}).finally(() => {
-      if (this.armed && ctx.state !== 'running') this.problem('Nie udało się włączyć dźwięku: naciśnij „Rozbrój” i „Uzbrój”.');
+      if (this.armed && ctx.state !== 'running') this.problem('p_noAudio');
     });
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
@@ -219,7 +219,8 @@ export class WebAudioEngine extends Base {
   }
 }
 
+// Nazwy w UI: i18n engine_<id>.
 export const ENGINES = [
-  { id: 'loop', name: 'Cicha pętla + zegar (sposób 2)', make: (audio, hooks) => new LoopEngine(audio, hooks) },
-  { id: 'webaudio', name: 'Web Audio (sposób 3; może zagrać z głośnika)', make: (audio, hooks) => new WebAudioEngine(hooks) },
+  { id: 'loop', make: (audio, hooks) => new LoopEngine(audio, hooks) },
+  { id: 'webaudio', make: (audio, hooks) => new WebAudioEngine(hooks) },
 ];
