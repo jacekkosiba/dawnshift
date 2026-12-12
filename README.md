@@ -15,7 +15,11 @@ Budzik na iPada działający jako strona internetowa (PWA, ikona na ekranie pocz
 
 Język aplikacji: angielski (domyślnie) albo polski, przełącznik EN / PL w nagłówku (`js/i18n.js`).
 
-Zrzuty: [plan](docs/screenshots/plan.png), [dashboard](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png).
+Wygląd: wczesny Mac OS / HyperCard na czarnym tle: fonty bitmapowe (Jersey 10, Pixelify Sans, VT323; OFL, `fonts/`),
+pikselowe ikony (`js/icons.js`), karty Dziś / Punkty / Plan / Dźwięk, status budzika w pasku menu.
+
+Zrzuty: [plan](docs/screenshots/plan.png), [dziś](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png),
+[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png).
 
 Adresy:
 - aplikacja: https://jacekkosiba.github.io/dawnshift/

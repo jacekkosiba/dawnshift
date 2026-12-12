@@ -6,6 +6,7 @@ import { encodeWav } from './wav.js';
 import { ENGINES } from './engines.js';
 import { t, tHTML, setLang, getLang, locale, applyStatic } from './i18n.js';
 import * as store from './store.js';
+import { icon, applyIcons } from './icons.js';
 
 // Model: uruchomiony plan = włączony budzik. Po każdym dzwonieniu budzik sam ustawia się na następny dzień.
 // iPadOS wymaga dotknięcia, żeby włączyć dźwięk: każde dotknięcie ekranu włącza budzik, jeśli nie działa.
@@ -30,6 +31,9 @@ let editDay = null; // dzień, dla którego kliknięto „Zmień” (po północ
 let wokeTouched = false; // użytkownik ruszył pole godziny: render go już nie nadpisuje
 let needsRestart = false; // zmiana ustawień czeka na ponowne włączenie budzika (następne dotknięcie)
 let problem = null; // { key, params } bieżącego komunikatu (do przetłumaczenia po zmianie języka)
+let problemSeq = 0; // licznik komunikatów: odroczone odświeżenie nie chowa nowego komunikatu
+let deferring = false; // dotknięcie w toku: bez zmian układu do kliknięcia
+let tab = 'today'; // karta dashboardu
 
 // ---------- pomocnicze ----------
 const pad = (n) => String(n).padStart(2, '0');
@@ -68,7 +72,7 @@ const alarmActive = () => !!engine?.isActive();
 const hooks = {
   onEvent: (text) => log(text),
   onProblem: (key, params) => { log(`PROBLEM: ${t(key, params, 'pl')}`); showProblem(key, params); },
-  onChange: () => { renderStatus(); updateWakeLock(); },
+  onChange: () => { if (!deferring) renderStatus(); updateWakeLock(); },
 };
 function ensureEngine() {
   if (engine && engineId === settings.engine) return engine;
@@ -184,6 +188,7 @@ async function updateWakeLock() {
 // ---------- widok: wspólne ----------
 function showProblem(key, params) {
   problem = { key, params };
+  problemSeq++;
   $('problemText').textContent = t(key, params);
   $('problem').hidden = false;
 }
@@ -193,6 +198,7 @@ function render() {
   const onSetup = !settings.planActive || draft;
   $('setup').hidden = !onSetup;
   $('dashboard').hidden = onSetup;
+  renderStatus();
   try {
     if (onSetup) renderSetup(); else renderDashboard();
   } catch (e) {
@@ -309,6 +315,7 @@ function savePlan() {
   settings.planActive = true;
   draft = null;
   editToday = false;
+  showTab('today');
   save();
   log(`PLAN ${wasActive ? 'zmieniony' : 'uruchomiony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}`);
   if (!engine?.ringing) turnOn(); // przycisk = gest, więc od razu włączamy budzik
@@ -317,10 +324,21 @@ function savePlan() {
 
 // ---------- dashboard ----------
 function renderStatus() {
-  if (!settings.planActive || draft) return;
+  const show = settings.planActive && !draft;
+  $('status').hidden = !show;
+  if (!show) return;
   const on = alarmActive() || !!engine?.ringing;
   $('alarmOnBox').hidden = !on;
   $('alarmOffBox').hidden = on;
+  // Pasek menu: godzina włączonego budzika albo miganie „wyłączony”, jak zegar w rogu ekranu Maca.
+  $('status').classList.toggle('off', !on);
+  $('statusText').textContent = on ? hm(engine.at || nextAt()) : t('alarmOffShort');
+}
+
+function showTab(name) {
+  tab = name;
+  document.querySelectorAll('[data-card]').forEach((c) => { c.hidden = c.dataset.card !== name; });
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
 }
 
 function renderDashboard() {
@@ -334,7 +352,7 @@ function renderDashboard() {
   renderStatus();
 
   const d = S.planDay(plan, next.iso);
-  const before = S.daysBetween(plan.start, next.iso) < 0;
+  const before = S.toISODate(now) < plan.start;
   const delta = S.planDelta(plan);
   if (!d.days) {
     $('dayNo').textContent = '∞';
@@ -346,6 +364,7 @@ function renderDashboard() {
     $('dayNo').textContent = d.index === 0 ? t('dayStart') : String(d.index);
     $('dayOf').textContent = d.done ? t('goalReached') : d.index === 0 ? t('daysToGoal', { n: d.days }) : t('ofN', { n: d.days });
   }
+  $('miniDay').textContent = $('dayNo').textContent;
   $('progressFill').style.width = `${d.days ? (100 * d.index) / d.days : 100}%`;
   $('statFrom').textContent = plan.from;
   $('statNow').textContent = S.formatHM(d.minutes);
@@ -406,6 +425,8 @@ function renderScore(now = new Date()) {
   } else wokeTouched = false;
 
   $('scoreTotal').textContent = String(sc.total);
+  $('miniScore').textContent = String(sc.total);
+  $('miniStreak').textContent = sc.streak ? `${sc.streak}${sc.multiplier > 1 ? ` ×${sc.multiplier}` : ''}` : '–';
   $('scoreStreak').textContent = sc.streak ? t('nDays', { n: sc.streak }) : '–';
   $('scoreStreakNote').textContent = sc.multiplier > 1 ? t('streakNote', { m: sc.multiplier, n: sc.nextMultiplierIn }) : t('streakNoteBase');
   $('scoreMiss').textContent = `${sc.missRun}/5`;
@@ -434,7 +455,7 @@ function renderScore(now = new Date()) {
     $('scoreLast').textContent = !sc.days.length ? t('scoreFrom', { date: shortDate(startIso) }) : '';
     $('changeToday').hidden = true;
   }
-  $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${b.earned ? '★' : '☆'} ${esc(t(`badge_${b.id}`))}</span>`).join('');
+  $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${icon(b.id === 'goal' ? 'trophy' : 'star')} ${esc(t(`badge_${b.id}`))}</span>`).join('');
 
   // Historia: najnowsze dni na górze; krótka lista + wszystkie po rozwinięciu.
   const hist = [...sc.days].reverse();
@@ -579,8 +600,9 @@ function bindDashboard() {
     editToday = true;
     editDay = todayIso();
     wokeTouched = false;
+    showTab('today');
     render();
-    $('checkinWin').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo(0, 0);
   });
   $('historyMore').addEventListener('toggle', render);
 
@@ -654,12 +676,26 @@ function bindTapToTurnOn() {
     if (!settings.planActive || draft) return;
     if (engine?.ringing) { if (!alarmActive()) engine.resumeAudio(); return; }
     if (alarmActive() && !needsRestart) return;
+    const seq = problemSeq;
+    deferring = true;
     turnOn({ deferRender: true });
     let done = false;
-    const later = () => { if (done) return; done = true; hideProblem(); render(); };
+    const later = () => {
+      if (done) return;
+      done = true;
+      deferring = false;
+      if (problemSeq === seq) hideProblem(); // stary komunikat znika, nowy (np. play odrzucone) zostaje
+      render();
+    };
     document.addEventListener('click', later, { once: true });
-    setTimeout(later, 700);
+    document.addEventListener('pointercancel', later, { once: true });
+    setTimeout(later, 2000);
   }, true);
+}
+
+function bindTabs() {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo(0, 0); render(); }));
+  document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.goto); window.scrollTo(0, 0); render(); }));
 }
 
 function bindLanguage() {
@@ -687,6 +723,9 @@ function start() {
   bindSetup();
   bindDashboard();
   bindTapToTurnOn();
+  bindTabs();
+  applyIcons();
+  showTab('today');
   render();
   loadCustom();
   document.addEventListener('visibilitychange', () => {

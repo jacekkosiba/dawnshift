@@ -111,12 +111,17 @@ export class LoopEngine extends Base {
   resumeAudio() {
     if (!this.armed || !this.audio.paused) return;
     this.resumes = [];
-    this.play(this.ringing ? this.ringUrl : this.silentUrl, 'wznowienie');
+    const want = this.ringing ? this.ringUrl : this.silentUrl;
+    if (this.audio.src !== want) { this.play(want, 'wznowienie'); return; }
+    // To samo źródło: wznów od miejsca przerwania (dzwonienie bez ponownego cichego wejścia).
+    this.audio.play().then(() => { this.event('wznowione'); this.changed(); }, (e) => { if (e.name !== 'AbortError') { this.problem('p_alarmOff'); this.changed(); } });
   }
   // Odsłuch przez ten sam element: drugi <audio> mógłby zatrzymać cichą pętlę.
   preview(samples, sr, seconds) {
     if (!this.isActive() || this.ringing) return false;
+    if (this.previewUrl) { URL.revokeObjectURL(this.previewUrl); this.urls = this.urls.filter((u) => u !== this.previewUrl); }
     const url = this.url([samples], sr);
+    this.previewUrl = url;
     this.play(url, 'odsłuch');
     clearTimeout(this.previewTimer);
     this.previewTimer = setTimeout(() => {
