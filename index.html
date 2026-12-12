@@ -87,6 +87,8 @@
 
   <!-- ===================== DASHBOARD ===================== -->
   <section id="dashboard" class="screen" hidden>
+    <!-- Komunikat nad kartami: widoczny na każdej karcie. -->
+    <div id="problem" class="notice problem" hidden><span id="problemText"></span></div>
     <!-- Karty jak w HyperCard: jedna naraz, przełączane paskiem na dole. -->
     <div class="card" data-card="today">
       <div class="window" id="checkinWin" hidden>
@@ -113,7 +115,6 @@
             </div>
             <div id="alarmOffBox" class="notice off" hidden><b data-i18n="alarmOff"></b></div>
           </div>
-          <div id="problem" class="notice" hidden><span id="problemText"></span></div>
         </div>
       </div>
 
@@ -145,11 +146,11 @@
             <div class="rules">
               <p data-i18n="rulesIntro"></p>
               <table class="plan">
-                <tr><td>≤ 5 min</td><td data-i18n="tier_perfect"></td><td>100</td></tr>
-                <tr><td>≤ 15 min</td><td data-i18n="tier_close"></td><td>60</td></tr>
-                <tr><td>≤ 30 min</td><td data-i18n="tier_fair"></td><td>30</td></tr>
-                <tr><td>≤ 60 min</td><td data-i18n="tier_poor"></td><td>10</td></tr>
-                <tr><td>&gt; 60 min</td><td data-i18n="tier_miss"></td><td>0</td></tr>
+                <tr><td><i data-icon="le"></i> 5 min</td><td data-i18n="tier_perfect"></td><td>100</td></tr>
+                <tr><td><i data-icon="le"></i> 15 min</td><td data-i18n="tier_close"></td><td>60</td></tr>
+                <tr><td><i data-icon="le"></i> 30 min</td><td data-i18n="tier_fair"></td><td>30</td></tr>
+                <tr><td><i data-icon="le"></i> 60 min</td><td data-i18n="tier_poor"></td><td>10</td></tr>
+                <tr><td><i data-icon="gt"></i> 60 min</td><td data-i18n="tier_miss"></td><td>0</td></tr>
               </table>
               <p data-i18n="rulesStreak"></p>
               <p data-i18n="rulesReset"></p>
@@ -204,7 +205,7 @@
           <div class="row">
             <span class="caption" data-i18n="signal"></span>
             <select id="sound"></select>
-            <button id="preview" class="btn small" type="button" data-i18n="preview"></button>
+            <button id="preview" class="btn small" type="button"><i data-icon="play"></i> <span data-i18n="preview"></span></button>
           </div>
           <div class="row">
             <span class="caption" data-i18n="ownFile"></span>

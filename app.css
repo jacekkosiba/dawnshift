@@ -95,8 +95,16 @@ i[data-icon] { display: inline-block; font-style: normal; line-height: 0; }
 details.fold > summary { list-style: none; cursor: pointer; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold:not([open]) > summary { border-bottom: 0; }
-details.fold > summary span::after { content: " ▸"; }
-details.fold[open] > summary span::after { content: " ▾"; }
+/* trójkąty ▸ ▾ z ramek: fonty bitmapowe nie mają tych znaków */
+details.fold > summary span::after, details.plain > summary::before {
+  content: ""; display: inline-block; width: 0; height: 0; vertical-align: 2px;
+  border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+}
+details.fold > summary span::after { margin-left: 10px; }
+details.plain > summary::before { margin-right: 8px; }
+details.fold[open] > summary span::after, details.plain[open] > summary::before {
+  border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid currentColor; border-bottom: 0;
+}
 
 /* ---- karty (HyperCard) ---- */
 .tabbar {
@@ -160,8 +168,6 @@ input[type=date] {
 /* ---- tabele ---- */
 details.plain > summary { cursor: pointer; color: var(--dim); text-align: center; list-style: none; font: 19px var(--sys); margin-top: 10px; }
 details.plain > summary::-webkit-details-marker { display: none; }
-details.plain > summary::before { content: "▸ "; }
-details.plain[open] > summary::before { content: "▾ "; }
 table.plan { width: 100%; max-width: 440px; margin: 12px auto 0; border-collapse: collapse; font: 22px/1.1 var(--mono); }
 table.plan td { padding: 5px 8px; border-bottom: var(--b) dotted var(--faint); }
 table.plan td:first-child { color: var(--dim); width: 3.5em; }
@@ -181,6 +187,7 @@ table.plan tr.now td { color: var(--bg); background: var(--ink); }
 .notice { border: var(--b) dashed var(--ink); padding: 12px 14px; margin: 14px 0; line-height: 1.4; text-align: left; }
 .notice.off { border: var(--b) solid var(--ink); background: var(--ink); color: var(--bg); text-align: center; padding: 18px; font: 24px/1.2 var(--sys); }
 .notice.off b { font-weight: 400; }
+.notice.problem { margin: 0 0 22px; background: var(--bg); }
 @keyframes blink { 50% { opacity: .2; } }
 
 /* ---- przyciski (pikselowe narożniki) ---- */
@@ -256,6 +263,7 @@ pre#log { white-space: pre-wrap; font: 17px/1.25 var(--mono); color: var(--dim);
 .badge.on { border: var(--b) solid var(--ink); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .rules { color: var(--dim); font-size: 16px; line-height: 1.45; max-width: 540px; margin: 0 auto; }
 .rules table.plan td:last-child { color: var(--ink); }
+.rules table.plan td:first-child { width: auto; white-space: nowrap; }
 input.time.inline { width: auto; min-width: 3.4em; font-size: 52px; padding: 2px 4px; }
 
 /* ---- historia ---- */

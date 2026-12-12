@@ -127,6 +127,7 @@ function turnOff(reason) {
 // Po dzwonieniu: cisza do następnego alarmu (bez gestu: dźwięk już gra).
 function afterRing(reason) {
   $('ringing').hidden = true;
+  showTab('today'); // rano: karta z wpisem pobudki
   ringStartedAt = 0;
   setSnooze(null);
   const at = S.nextAlarm(settings.plan).at;
@@ -162,6 +163,7 @@ function tick() {
     setSnooze(null);
     log('DZWONI');
     showRingOverlay();
+    showTab('today');
     $('ringing').hidden = false;
   }
   if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) afterRing(`dzwonił ${settings.maxRing} min`);
@@ -186,9 +188,9 @@ async function updateWakeLock() {
 }
 
 // ---------- widok: wspólne ----------
-function showProblem(key, params) {
+function showProblem(key, params, { translateOnly = false } = {}) {
   problem = { key, params };
-  problemSeq++;
+  if (!translateOnly) problemSeq++;
   $('problemText').textContent = t(key, params);
   $('problem').hidden = false;
 }
@@ -224,7 +226,7 @@ function applyLanguage() {
   fillSounds();
   $('engine').innerHTML = ENGINES.map((e) => `<option value="${e.id}">${esc(t(`engine_${e.id}`))}</option>`).join('');
   $('engine').value = settings.engine;
-  if (problem) showProblem(problem.key, problem.params);
+  if (problem) showProblem(problem.key, problem.params, { translateOnly: true });
   if (engine?.ringing) showRingOverlay();
   if (alarmActive()) setMediaSession(engine.at);
 }
@@ -324,9 +326,8 @@ function savePlan() {
 
 // ---------- dashboard ----------
 function renderStatus() {
-  const show = settings.planActive && !draft;
-  $('status').hidden = !show;
-  if (!show) return;
+  $('status').hidden = !settings.planActive;
+  if (!settings.planActive) return;
   const on = alarmActive() || !!engine?.ringing;
   $('alarmOnBox').hidden = !on;
   $('alarmOffBox').hidden = on;
@@ -337,6 +338,7 @@ function renderStatus() {
 
 function showTab(name) {
   tab = name;
+  if (name === 'sound' && $('advanced').open) $('log').textContent = store.readLog();
   document.querySelectorAll('[data-card]').forEach((c) => { c.hidden = c.dataset.card !== name; });
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
 }
@@ -355,7 +357,7 @@ function renderDashboard() {
   const before = S.toISODate(now) < plan.start;
   const delta = S.planDelta(plan);
   if (!d.days) {
-    $('dayNo').textContent = '∞';
+    $('dayNo').innerHTML = icon('inf');
     $('dayOf').textContent = t('fixedTime');
   } else if (before) {
     $('dayNo').textContent = '–';
@@ -364,7 +366,7 @@ function renderDashboard() {
     $('dayNo').textContent = d.index === 0 ? t('dayStart') : String(d.index);
     $('dayOf').textContent = d.done ? t('goalReached') : d.index === 0 ? t('daysToGoal', { n: d.days }) : t('ofN', { n: d.days });
   }
-  $('miniDay').textContent = $('dayNo').textContent;
+  $('miniDay').innerHTML = $('dayNo').innerHTML;
   $('progressFill').style.width = `${d.days ? (100 * d.index) / d.days : 100}%`;
   $('statFrom').textContent = plan.from;
   $('statNow').textContent = S.formatHM(d.minutes);
@@ -391,7 +393,7 @@ function pointsText(x) {
   if (x.base) parts.push(`+${x.base}${x.multiplier > 1 ? ` ×${x.multiplier}` : ''}`);
   if (x.bonus) parts.push(`+${x.bonus}`);
   if (x.penalty) parts.push(`−${x.penalty}`);
-  if (x.reset) parts.push('→ 0');
+  if (x.reset) parts.push(`${icon('arrow')} 0`);
   return parts.join(' ') || '0';
 }
 
@@ -400,7 +402,7 @@ function historyRowsHTML(days) {
   return head + days.map((x) => {
     const miss = x.tier.id === 'miss' || x.tier.id === 'none';
     return `<tr${miss ? ' class="miss"' : ''}><td>${esc(shortDate(x.iso))}</td><td>${S.formatHM(x.target)}</td>`
-      + `<td>${x.wake === null ? '–' : S.formatHM(x.wake)}</td><td>${esc(t(`tier_${x.tier.id}`))}</td><td class="pts">${esc(pointsText(x))}</td></tr>`;
+      + `<td>${x.wake === null ? '–' : S.formatHM(x.wake)}</td><td>${esc(t(`tier_${x.tier.id}`))}</td><td class="pts">${pointsText(x)}</td></tr>`;
   }).join('');
 }
 
@@ -449,7 +451,8 @@ function renderScore(now = new Date()) {
 
   const todayDay = byIso[today];
   if (todayDay && todayDay.wake !== null) {
-    $('scoreLast').textContent = t('todayEntry', { wake: S.formatHM(todayDay.wake), tier: t(`tier_${todayDay.tier.id}`), pts: pointsText(todayDay) });
+    // pointsText: tylko liczby i ikona, bez danych użytkownika
+    $('scoreLast').innerHTML = t('todayEntry', { wake: S.formatHM(todayDay.wake), tier: esc(t(`tier_${todayDay.tier.id}`)), pts: pointsText(todayDay) });
     $('changeToday').hidden = editToday;
   } else {
     $('scoreLast').textContent = !sc.days.length ? t('scoreFrom', { date: shortDate(startIso) }) : '';

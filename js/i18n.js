@@ -112,7 +112,7 @@ const en = {
   // dźwięk
   sound: 'Sound',
   signal: 'Sound',
-  preview: '▶ Preview',
+  preview: 'Preview',
   ownFile: 'Own file',
   choose: 'Choose…',
   own: 'Own: {name}',
@@ -256,7 +256,7 @@ const pl = {
 
   sound: 'Dźwięk',
   signal: 'Sygnał',
-  preview: '▶ Odsłuchaj',
+  preview: 'Odsłuchaj',
   ownFile: 'Własny plik',
   choose: 'Wybierz…',
   own: 'Własny: {name}',
