@@ -1,0 +1,30 @@
+name: pages
+# GitHub Pages: main w katalogu głównym, inne gałęzie w /preview/<gałąź>/.
+# Środowisko github-pages przyjmuje wdrożenia tylko z main, więc push na inną gałąź
+# uruchamia ten workflow ponownie na main (workflow_dispatch).
+on:
+  push:
+  delete:
+  workflow_dispatch:
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  redispatch:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}" }
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: tools/build-site.sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

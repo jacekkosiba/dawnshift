@@ -36,9 +36,10 @@
   <ol>
     <li>Połącz słuchawki Q20i z iPadem.</li>
     <li>Naciśnij „Dźwięk teraz”. Ustaw suwak głośności i przyciski głośności iPada tak, żeby było dobrze słychać.</li>
-    <li>Ustaw „Alarm za” na 2 minuty i naciśnij jeden ze sposobów 1–4.</li>
+    <li>Ustaw „Alarm za” na 2 minuty i naciśnij jeden ze sposobów 1–5.</li>
     <li>Od razu zablokuj iPada przyciskiem i poczekaj.</li>
     <li>Zapisz, czy sygnał zagrał w słuchawkach i czy o czasie. Potem naciśnij „Stop” i przetestuj następny sposób.</li>
+    <li>Sposób, który zadziałał, sprawdź jeszcze raz z opóźnieniem 30 albo 60 minut.</li>
     <li>Na koniec naciśnij „Kopiuj dziennik” i wklej go Stewardowi.</li>
   </ol>
 </div>
@@ -50,6 +51,8 @@
       <option value="2" selected>2 minuty</option>
       <option value="5">5 minut</option>
       <option value="10">10 minut</option>
+      <option value="30">30 minut</option>
+      <option value="60">60 minut</option>
     </select>
   </label>
   <label>Głośność sygnału: <input id="vol" type="range" min="0.05" max="1" step="0.05" value="0.6"> <span id="volv"></span></label>
@@ -60,7 +63,8 @@
     <button data-s="1">1. Plik<small>cisza + sygnał w jednym pliku</small></button>
     <button data-s="2">2. Zegar<small>cicha pętla, JS włącza sygnał</small></button>
     <button data-s="3">3. Web Audio<small>sygnał zaplanowany w AudioContext</small></button>
-    <button data-s="4">4. Strumień HLS<small>z serwera, stała głośność</small></button>
+    <button data-s="4">4. Strumień HLS<small>gotowy plik z serwera, do 10 min</small></button>
+    <button data-s="5">5. HLS składany<small>na dowolną godzinę, stała głośność</small></button>
   </div>
   <p id="status">Gotowe.</p>
 </div>

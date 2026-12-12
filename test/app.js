@@ -1,4 +1,4 @@
-import { alarmSamples, encodeWav } from './lib.js';
+import { alarmSamples, encodeWav, buildAlarmPlaylist } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
 const player = $('player');
@@ -128,8 +128,48 @@ function start(strategy) {
     ctx.resume().then(() => log(`AudioContext start: ${ctx.state}`));
   } else if (strategy === 4) {
     // Strumień HLS z serwera (cisza + sygnał), głośność stała.
+    if (![1, 2, 5, 10].includes(delaySec / 60)) {
+      log('sposób 4 ma gotowe strumienie tylko na 1, 2, 5 i 10 minut');
+      stop(true);
+      status('Sposób 4: wybierz 1, 2, 5 albo 10 minut.');
+      return;
+    }
     player.src = `hls/alarm-${$('delay').value}min.m3u8`;
     playSafe('HLS');
+  } else if (strategy === 5) {
+    // Playlista składana w przeglądarce z klocków ciszy (60 s, 1 s) i sygnału.
+    // Pobranie klocków trwa chwilę, a play() musi paść w geście: najpierw cicha pętla, potem podmiana źródła.
+    player.src = wavUrl(10, false);
+    player.loop = true;
+    playSafe('pętla ciszy (5)');
+    const r = run;
+    Promise.all([fetch('hls/segments.json').then((x) => x.json()), fetch('hls/alarm.m3u8').then((x) => x.text())])
+      .then(([dur, alarm]) => {
+        if (run !== r) return;
+        const base = new URL('hls/', location.href).href;
+        const left = Math.max(0, (r.due - Date.now()) / 1000);
+        const { text, seconds } = buildAlarmPlaylist(left, dur, alarm, base);
+        log(`playlista: ${text.length} B, cisza ${seconds.toFixed(1)} s`);
+        const kinds = [
+          ['data:', 'data:application/vnd.apple.mpegurl;base64,' + btoa(text)],
+          ['blob:', URL.createObjectURL(new Blob([text], { type: 'application/vnd.apple.mpegurl' }))],
+        ];
+        r.urls.push(kinds[1][1]);
+        const tryNext = (i) => {
+          if (run !== r) return;
+          if (i >= kinds.length) { log('HLS składany: żaden wariant nie działa'); status('Sposób 5: nie działa na tym iPadzie.'); return; }
+          const [name, url] = kinds[i];
+          const onErr = () => { player.removeEventListener('playing', onOk); log(`HLS ${name}: błąd, próbuję dalej`); tryNext(i + 1); };
+          const onOk = () => { player.removeEventListener('error', onErr); log(`HLS ${name}: gra`); };
+          player.addEventListener('error', onErr, { once: true });
+          player.addEventListener('playing', onOk, { once: true });
+          player.loop = false;
+          player.src = url;
+          playSafe(`HLS ${name}`);
+        };
+        tryNext(0);
+      })
+      .catch((e) => log(`HLS składany: błąd pobierania ${e}`));
   }
   mediaSession();
   wakeLock();
