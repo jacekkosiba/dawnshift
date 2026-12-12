@@ -7,7 +7,8 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
 
 ## Struktura
 - `index.html`, `app.css`, `js/`: aplikacja (ES modules, bez budowania).
-  - `js/schedule.js`: harmonogram (stała godzina, cel stopniowy), czyste funkcje.
+  - `js/schedule.js`: plan pobudek (from → to, dzienna zmiana `step`, liczba dni wyliczana), czyste funkcje.
+  - `js/chart.js`: wykres planu (SVG jako tekst).
   - `js/sounds.js`: syntezowane sygnały, głośność, narastanie (`buildRing`: intro + pętla).
   - `js/engines.js`: wymienne silniki odtwarzania (`loop` = cicha pętla + zegar JS, `webaudio`).
   - `js/store.js`: ustawienia (localStorage), własny dźwięk (IndexedDB), dziennik.
@@ -15,6 +16,10 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
 - `test/`: strona testowa sposobów odtwarzania alarmu w tle (diagnostyka na iPadzie).
 - `tests/`: testy jednostkowe (`npm test`, Node 22, strefa Europe/Warsaw).
 - `tools/make-hls.sh`: generuje `test/hls/` (wymaga `ffmpeg`, `ffprobe`). `tools/make-icons.py`: ikony (`icons/`, `test/`).
+
+## Wygląd
+Czarne tło, monochromatyczne „okna” z prążkowanym paskiem tytułu, cyfry krojem stałej szerokości: minimalistycznie, lekko retro.
+Dwa ekrany: plan (ustawienie i włączenie planu) i dashboard (włączony plan). Nie dodawaj kolorów ani ozdobników bez zgody użytkownika.
 
 ## Praca
 - Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):

@@ -1,16 +1,15 @@
 // Ustawienia w localStorage, własny dźwięk w IndexedDB.
 // Klucze mają prefiks ścieżki, żeby podgląd gałęzi (/preview/...) nie mieszał się z wersją główną.
 
-import { toISODate, addDays } from './schedule.js';
+import { toISODate, addDays, SUGGESTED_STEP } from './schedule.js';
 
 const PREFIX = `dawnshift:${location.pathname.replace(/[^/]*$/, '')}`;
 const KEY = `${PREFIX}settings`;
 
 export function defaults(now = new Date()) {
   return {
-    mode: 'fixed',
-    time: '7:00',
-    goal: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), days: 30 },
+    plan: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), step: SUGGESTED_STEP },
+    planActive: false,
     sound: 'chime',
     volume: 0.6,
     fade: true,
@@ -26,7 +25,8 @@ export function load() {
   const d = defaults();
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...d, ...s, goal: { ...d.goal, ...(s.goal || {}) } };
+    const plan = { ...d.plan, ...(s.plan || {}) };
+    return { ...d, ...s, plan };
   } catch {
     return d;
   }

@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Rysuje ikony aplikacji (tarcza zegara). Wymaga Pillow (pipx/pip install pillow)."""
-import math, pathlib, sys
+"""Rysuje ikony aplikacji: czarne tło, wschodzące słońce nad horyzontem, prążki jak w pasku tytułu.
+Wymaga Pillow (pipx/pip install pillow). Użycie: tools/make-icons.py [katalog] (domyślnie icons)."""
+import pathlib, sys
 from PIL import Image, ImageDraw
 
-def icon(size):
-    im = Image.new("RGB", (size, size), "#0f1420")
-    d = ImageDraw.Draw(im)
-    s = size / 100
-    d.ellipse([18*s, 18*s, 82*s, 82*s], outline="#f5b942", width=max(2, int(6*s)))
-    c = 50*s
-    for ang, length, w in ((-90 + 7*30, 18, 6), (-90, 24, 4)):  # 7:00
-        a = math.radians(ang)
-        d.line([c, c, c + length*s*math.cos(a), c + length*s*math.sin(a)], fill="#e8ecf4", width=max(2, int(w*s)))
-    d.ellipse([c-4*s, c-4*s, c+4*s, c+4*s], fill="#f5b942")
-    return im
+INK = "#ecebe4"
 
-out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "test")
+def icon(size, scale=4):
+    S = size * scale
+    im = Image.new("RGB", (S, S), "#000000")
+    d = ImageDraw.Draw(im)
+    u = S / 100
+    for i in range(5):  # prążki nad słońcem
+        y = (22 + i * 5) * u
+        d.rectangle([24 * u, y, 76 * u, y + 1.4 * u], fill=INK)
+    cx, cy, r = 50 * u, 70 * u, 22 * u
+    d.pieslice([cx - r, cy - r, cx + r, cy + r], 180, 360, fill=INK)  # półkole słońca
+    d.rectangle([16 * u, 70 * u, 84 * u, 73.5 * u], fill=INK)        # horyzont
+    return im.resize((size, size), Image.LANCZOS)
+
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "icons")
+out.mkdir(parents=True, exist_ok=True)
 for n in (180, 192, 512):
     icon(n).save(out / f"icon-{n}.png")
 print("OK", out)

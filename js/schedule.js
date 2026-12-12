@@ -1,7 +1,11 @@
-// Harmonogram pobudek: stała godzina albo cel stopniowy (liniowe przesuwanie z dnia na dzień).
+// Plan pobudek: od godziny „from” do „to”, co dzień o `step` minut bliżej celu, start w dniu `start`.
+// Ostatni krok może być krótszy, żeby trafić dokładnie w cel. Po dojściu budzik zostaje na godzinie celu.
 // Daty jako 'RRRR-MM-DD' w czasie lokalnym, godziny jako minuty od północy.
 
 const pad = (n) => String(n).padStart(2, '0');
+
+export const SUGGESTED_STEP = 5;
+export const MAX_DAYS = 365;
 
 export function parseHM(s) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(s).trim());
@@ -30,40 +34,52 @@ export function addDays(iso, n) {
 // Liczba dni kalendarzowych od a do b (odporna na zmianę czasu letni/zimowy).
 export const daysBetween = (a, b) => Math.round((fromISODate(b) - fromISODate(a)) / 86400000);
 
-// Dzień celu dla daty: index 0 = dzień startu (godzina „od”), index = days → godzina „do”.
-export function goalDay(goal, iso) {
-  const from = parseHM(goal.from);
-  const to = parseHM(goal.to);
-  const days = Math.max(1, Math.round(goal.days));
-  const index = Math.min(days, Math.max(0, daysBetween(goal.start, iso)));
-  return { index, days, minutes: Math.round(from + ((to - from) * index) / days), done: index >= days };
+// Różnica cel − start w minutach (ujemna = coraz wcześniej).
+export const planDelta = (plan) => parseHM(plan.to) - parseHM(plan.from);
+
+// Plan przez północ (np. 0:30 → 23:30) nie ma sensu dla porannej pobudki.
+export const crossesMidnight = (plan) => Math.abs(planDelta(plan)) > 720;
+
+// Liczba dni dojścia przy danej dziennej zmianie (0 = stała godzina).
+export function planDays(plan) {
+  const diff = Math.abs(planDelta(plan));
+  if (diff === 0) return 0;
+  const step = Math.max(0.1, plan.step);
+  return Math.min(MAX_DAYS, Math.ceil(diff / step - 1e-9));
 }
 
-// Średnia zmiana na dzień w minutach (ujemna = coraz wcześniej).
-export const goalStep = (goal) => (parseHM(goal.to) - parseHM(goal.from)) / Math.max(1, Math.round(goal.days));
+// Dzienna zmiana potrzebna, żeby dojść do celu w `days` dni.
+export function stepForDays(plan, days) {
+  const diff = Math.abs(planDelta(plan));
+  return diff === 0 ? plan.step : diff / Math.max(1, Math.round(days));
+}
 
-export const goalEndDate = (goal) => addDays(goal.start, Math.max(1, Math.round(goal.days)));
+// Dzień planu: index 0 = start (godzina „from”), index = days → cel.
+export function planDay(plan, iso) {
+  const delta = planDelta(plan);
+  const days = planDays(plan);
+  const index = Math.min(days, Math.max(0, daysBetween(plan.start, iso)));
+  const moved = Math.min(Math.abs(delta), plan.step * index);
+  return { index, days, minutes: Math.round(parseHM(plan.from) + Math.sign(delta) * moved), done: index >= days };
+}
 
-export function goalPlan(goal) {
-  const days = Math.max(1, Math.round(goal.days));
-  const plan = [];
-  for (let i = 0; i <= days; i++) {
-    const iso = addDays(goal.start, i);
-    plan.push({ iso, ...goalDay(goal, iso) });
+export const planEndDate = (plan) => addDays(plan.start, planDays(plan));
+
+export function planList(plan) {
+  const out = [];
+  for (let i = 0; i <= planDays(plan); i++) {
+    const iso = addDays(plan.start, i);
+    out.push({ iso, ...planDay(plan, iso) });
   }
-  return plan;
-}
-
-export function alarmMinutes(settings, iso) {
-  return settings.mode === 'goal' ? goalDay(settings.goal, iso).minutes : parseHM(settings.time);
+  return out;
 }
 
 // Najbliższy alarm po chwili `now`: dziś, jeśli godzina jeszcze nie minęła, inaczej jutro.
-export function nextAlarm(settings, now = new Date()) {
+export function nextAlarm(plan, now = new Date()) {
   const today = toISODate(now);
   for (let i = 0; i < 3; i++) {
     const iso = addDays(today, i);
-    const minutes = alarmMinutes(settings, iso);
+    const { minutes } = planDay(plan, iso);
     const at = fromISODate(iso);
     at.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
     if (at > now) return { at, iso, minutes };

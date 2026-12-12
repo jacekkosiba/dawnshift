@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseHM, formatHM, addDays, daysBetween, goalDay, goalStep, goalPlan, goalEndDate, nextAlarm,
+  parseHM, formatHM, addDays, daysBetween, planDays, stepForDays, planDay, planList, planEndDate,
+  nextAlarm, crossesMidnight, SUGGESTED_STEP,
 } from '../js/schedule.js';
 
-const goal = { from: '10:00', to: '7:00', start: '2026-12-13', days: 30 };
+const plan = { from: '10:00', to: '7:00', start: '2026-12-13', step: 5 };
 
 test('parseHM / formatHM', () => {
   assert.equal(parseHM('7:05'), 425);
@@ -21,50 +22,67 @@ test('daty: przejście miesiąca, roku i zmiana czasu', () => {
   assert.equal(daysBetween('2026-12-13', '2026-12-12'), -1);
 });
 
-test('cel stopniowy 10:00 → 7:00 w 30 dni', () => {
-  assert.equal(goalStep(goal), -6);
-  assert.equal(goalDay(goal, '2026-12-10').minutes, 600); // przed startem: godzina „od”
-  assert.equal(goalDay(goal, '2026-12-13').minutes, 600);
-  assert.equal(goalDay(goal, '2026-12-14').minutes, 594); // 9:54
-  assert.equal(goalDay(goal, '2026-12-28').minutes, 510); // dzień 15: 8:30
-  assert.equal(goalDay(goal, '2027-01-12').minutes, 420); // dzień 30: cel
-  assert.equal(goalDay(goal, '2027-02-01').minutes, 420); // po celu zostaje 7:00
-  assert.equal(goalDay(goal, '2027-01-12').done, true);
-  assert.equal(goalEndDate(goal), '2027-01-12');
+test('domyślnie 5 min dziennie: 10:00 → 7:00 w 36 dni', () => {
+  assert.equal(SUGGESTED_STEP, 5);
+  assert.equal(planDays(plan), 36);
+  assert.equal(planDay(plan, '2026-12-10').minutes, 600); // przed startem: godzina „from”
+  assert.equal(planDay(plan, '2026-12-13').minutes, 600);
+  assert.equal(planDay(plan, '2026-12-14').minutes, 595); // 9:55
+  assert.equal(planDay(plan, '2026-12-25').minutes, 540); // dzień 12: 9:00
+  assert.equal(planEndDate(plan), '2027-01-18');
+  assert.equal(planDay(plan, '2027-01-18').minutes, 420);
+  assert.equal(planDay(plan, '2027-01-18').done, true);
+  assert.equal(planDay(plan, '2027-03-01').minutes, 420); // po celu zostaje 7:00
 });
 
-test('plan: monotoniczny, od „od” do „do”, zaokrąglenie do minuty', () => {
-  const g = { from: '9:30', to: '6:45', start: '2026-12-13', days: 21 };
-  const plan = goalPlan(g);
-  assert.equal(plan.length, 22);
-  assert.equal(plan[0].minutes, parseHM('9:30'));
-  assert.equal(plan.at(-1).minutes, parseHM('6:45'));
-  for (let i = 1; i < plan.length; i++) {
-    assert.ok(plan[i].minutes <= plan[i - 1].minutes);
-    assert.ok(Number.isInteger(plan[i].minutes));
+test('ostatni krok krótszy, żeby trafić w cel', () => {
+  const p = { from: '9:30', to: '7:00', start: '2026-12-13', step: 7 }; // 150 min
+  assert.equal(planDays(p), 22);
+  const l = planList(p);
+  assert.equal(l.at(-2).minutes, 570 - 7 * 21); // 7:03
+  assert.equal(l.at(-1).minutes, 420);
+});
+
+test('zmiana dni ↔ zmiana dzienna', () => {
+  assert.equal(stepForDays(plan, 30), 6);
+  assert.equal(stepForDays(plan, 40), 4.5);
+  const p40 = { ...plan, step: stepForDays(plan, 40) };
+  assert.equal(planDays(p40), 40);
+  assert.equal(planDay(p40, '2026-12-14').minutes, 596); // 595,5 → zaokrąglone
+  for (const days of [1, 7, 13, 29, 36, 90, 180]) assert.equal(planDays({ ...plan, step: stepForDays(plan, days) }), days);
+});
+
+test('plan: monotoniczny, od „from” do „to”, pełne minuty', () => {
+  const l = planList({ from: '9:47', to: '6:15', start: '2026-12-13', step: 4.3 });
+  assert.equal(l[0].minutes, parseHM('9:47'));
+  assert.equal(l.at(-1).minutes, parseHM('6:15'));
+  for (let i = 1; i < l.length; i++) {
+    assert.ok(l[i].minutes <= l[i - 1].minutes);
+    assert.ok(Number.isInteger(l[i].minutes));
   }
 });
 
-test('cel w drugą stronę (później) też działa', () => {
-  const g = { from: '6:00', to: '8:00', start: '2026-12-13', days: 4 };
-  assert.deepEqual(goalPlan(g).map((p) => formatHM(p.minutes)), ['6:00', '6:30', '7:00', '7:30', '8:00']);
+test('plan w drugą stronę (później) i stała godzina', () => {
+  const later = { from: '6:00', to: '8:00', start: '2026-12-13', step: 30 };
+  assert.deepEqual(planList(later).map((p) => formatHM(p.minutes)), ['6:00', '6:30', '7:00', '7:30', '8:00']);
+  const fixed = { from: '7:00', to: '7:00', start: '2026-12-13', step: 5 };
+  assert.equal(planDays(fixed), 0);
+  assert.equal(planDay(fixed, '2027-01-01').minutes, 420);
+  assert.equal(planDay(fixed, '2026-12-13').done, true);
 });
 
-test('nextAlarm: stała godzina, dziś albo jutro', () => {
-  const s = { mode: 'fixed', time: '7:00' };
-  const evening = new Date(2026, 11, 12, 22, 30);
-  assert.equal(nextAlarm(s, evening).at.getTime(), new Date(2026, 11, 13, 7, 0).getTime());
-  const early = new Date(2026, 11, 13, 5, 0);
-  assert.equal(nextAlarm(s, early).at.getTime(), new Date(2026, 11, 13, 7, 0).getTime());
-  const exactly = new Date(2026, 11, 13, 7, 0);
-  assert.equal(nextAlarm(s, exactly).at.getTime(), new Date(2026, 11, 14, 7, 0).getTime());
+test('przez północ wykrywane', () => {
+  assert.equal(crossesMidnight({ from: '0:30', to: '23:30' }), true);
+  assert.equal(crossesMidnight(plan), false);
 });
 
-test('nextAlarm: cel bierze godzinę z dnia alarmu', () => {
-  const s = { mode: 'goal', goal };
-  const r = nextAlarm(s, new Date(2026, 11, 13, 23, 0)); // wieczór dnia 0 → rano dnia 1
+test('nextAlarm: dziś albo jutro, godzina z dnia alarmu', () => {
+  const evening = new Date(2026, 11, 13, 22, 30); // wieczór dnia 0 → rano dnia 1
+  const r = nextAlarm(plan, evening);
   assert.equal(r.iso, '2026-12-14');
-  assert.equal(formatHM(r.minutes), '9:54');
-  assert.equal(r.at.getHours(), 9);
-  assert.equal(r.at.getMinutes(), 54);
+  assert.equal(formatHM(r.minutes), '9:55');
+  assert.equal(r.at.getTime(), new Date(2026, 11, 14, 9, 55).getTime());
+  const fixed = { from: '7:00', to: '7:00', start: '2026-12-13', step: 5 };
+  assert.equal(nextAlarm(fixed, new Date(2026, 11, 13, 5, 0)).at.getTime(), new Date(2026, 11, 13, 7, 0).getTime());
+  assert.equal(nextAlarm(fixed, new Date(2026, 11, 13, 7, 0)).at.getTime(), new Date(2026, 11, 14, 7, 0).getTime());
 });
