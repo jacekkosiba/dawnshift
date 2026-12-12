@@ -5,7 +5,7 @@ import { planChartSVG } from '../js/chart.js';
 test('wykres: schodki, etykiety, znacznik dnia', () => {
   const plan = { from: '10:00', to: '7:00', start: '2026-12-13', step: 5 };
   const svg = planChartSVG(plan, 5);
-  assert.equal((svg.match(/ H/g) || []).length, 36); // 36 kroków
+  assert.equal((svg.match(/ H/g) || []).length, 37); // 36 kroków + poziom celu
   assert.match(svg, />10:00</);
   assert.match(svg, />7:00</);
   assert.match(svg, />dzień 36</);

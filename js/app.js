@@ -1,5 +1,6 @@
 import * as S from './schedule.js';
 import { planChartSVG } from './chart.js';
+import { scorePlan, canCheckIn, EDITABLE_DAYS_BACK } from './score.js';
 import { SOUNDS, SAMPLE_RATE, soundCycle, mixdown, normalize, buildRing, renderRing } from './sounds.js';
 import { encodeWav } from './wav.js';
 import { ENGINES } from './engines.js';
@@ -19,6 +20,7 @@ let wakeLock = null;
 let wakeLockPending = false;
 let ringStartedAt = 0;
 let snoozeUntil = null; // trwa drzemka: ponowne uzbrojenie (zmiana ustawień) jej nie kasuje
+let checkinDay = null; // dzień, dla którego otwarto ręczny wpis pobudki (null = automatycznie dziś)
 
 // ---------- pomocnicze ----------
 const pad = (n) => String(n).padStart(2, '0');
@@ -29,6 +31,10 @@ const num = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', 
 const shortDate = (iso) => S.fromISODate(iso).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
 const longDate = (iso) => S.fromISODate(iso).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const todayIso = () => S.toISODate(new Date());
+const daysWord = (n) => (n === 1 ? 'dzień' : 'dni');
+const afterDays = (n) => (n === 1 ? 'po 1 dniu' : `po ${n} dniach`);
+const ago = (iso) => ({ 0: 'dziś', 1: 'wczoraj', 2: 'przedwczoraj' })[S.daysBetween(iso, todayIso())] ?? shortDate(iso);
 
 function relDay(d, now = new Date()) {
   const diff = S.daysBetween(S.toISODate(now), S.toISODate(d));
@@ -145,7 +151,13 @@ function render() {
   const onSetup = !settings.planActive || draft;
   $('setup').hidden = !onSetup;
   $('dashboard').hidden = onSetup;
-  if (onSetup) renderSetup(); else renderDashboard();
+  try {
+    if (onSetup) renderSetup(); else renderDashboard();
+  } catch (e) {
+    // Uszkodzony plan nie może zablokować aplikacji: wróć do ekranu planu z domyślnymi wartościami.
+    log(`błąd widoku: ${e?.message || e}`);
+    if (!draft) { draft = store.defaults().plan; fillSetup(); render(); }
+  }
 }
 
 function planTableHTML(plan, rows, markIso) {
@@ -173,13 +185,17 @@ function renderSetup() {
   $('savePlan').textContent = editing ? 'Zapisz plan' : 'Włącz plan';
   $('cancelEdit').hidden = !editing;
 
+  $('fromCaption').textContent = editing ? 'Start planu o' : 'Teraz wstaję o';
+  $('start').min = editing ? '' : todayIso();
   const delta = S.planDelta(p);
   const days = S.planDays(p);
   const fixed = delta === 0;
-  $('step').textContent = fixed ? '–' : num(Math.round(p.step * 10) / 10);
+  const step = Math.round(S.effectiveStep(p) * 10) / 10;
+  $('step').textContent = fixed ? '–' : num(step);
   $('days').textContent = fixed ? '–' : String(days);
   document.querySelectorAll('[data-step],[data-days]').forEach((b) => { b.disabled = fixed; });
-  $('stepNote').textContent = p.step === S.SUGGESTED_STEP || fixed ? 'minut dziennie · sugerowane 5' : 'minut dziennie · sugerowane 5 (dotknij − / +)';
+  $('stepNote').textContent = 'minut dziennie · sugerowane 5';
+  $('daysNote').textContent = fixed ? 'dni' : daysWord(days);
 
   if (S.crossesMidnight(p)) {
     $('summary').innerHTML = 'Plan przechodzi przez północ. Ustaw obie godziny tego samego poranka.';
@@ -192,17 +208,20 @@ function renderSetup() {
   $('setupChart').innerHTML = planChartSVG(p);
   $('summary').innerHTML = fixed
     ? `Stała pobudka o <b>${p.to}</b> codziennie od ${shortDate(p.start)}.`
-    : `Od <b>${p.from}</b> do <b>${p.to}</b>: codziennie o <b>${num(Math.round(p.step * 10) / 10)} min</b> ${delta < 0 ? 'wcześniej' : 'później'}.<br>`
-      + `Cel osiągniesz w ${longDate(S.planEndDate(p))}, po <b>${days}</b> dniach.`;
-  $('planTable').innerHTML = planTableHTML(p, S.planList(p));
+    : `Od <b>${p.from}</b> do <b>${p.to}</b>: codziennie o <b>${num(step)} min</b> ${delta < 0 ? 'wcześniej' : 'później'}.<br>`
+      + `Cel: ${longDate(S.planEndDate(p))}, ${afterDays(days)}.`;
+  // Tabela (do 366 wierszy) tylko, gdy jest rozwinięta: przytrzymanie − / + nie przycina.
+  $('planTable').innerHTML = $('planDetails').open ? planTableHTML(p, S.planList(p)) : '';
 }
 
 function savePlan() {
   const wasActive = settings.planActive;
+  // Ekran planu mógł być otwarty kilka dni: nowy plan nie startuje w przeszłości.
+  if (!wasActive && draft.start < todayIso()) draft.start = S.addDays(todayIso(), 1);
+  draft.step = S.effectiveStep(draft);
   settings.plan = { ...draft };
   settings.planActive = true;
   draft = null;
-  snoozeUntil = null;
   save();
   log(`PLAN ${wasActive ? 'zmieniony' : 'włączony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}`);
   if (!engine?.ringing) arm(); // przycisk = gest, więc od razu uzbrajamy
@@ -233,13 +252,13 @@ function renderDashboard() {
     $('dayOf').textContent = `plan rusza ${shortDate(plan.start)}`;
   } else {
     $('dayNo').textContent = d.index === 0 ? 'Start' : String(d.index);
-    $('dayOf').textContent = d.done ? 'cel osiągnięty' : d.index === 0 ? `${d.days} dni do celu` : `z ${d.days}`;
+    $('dayOf').textContent = d.done ? 'cel osiągnięty' : d.index === 0 ? `${d.days} ${daysWord(d.days)} do celu` : `z ${d.days}`;
   }
   $('progressFill').style.width = `${d.days ? (100 * d.index) / d.days : 100}%`;
   $('statFrom').textContent = plan.from;
   $('statNow').textContent = S.formatHM(d.minutes);
   $('statTo').textContent = plan.to;
-  $('statStep').textContent = delta ? `${delta < 0 ? '−' : '+'}${num(Math.round(plan.step * 10) / 10)} min` : '0 min';
+  $('statStep').textContent = delta ? `${delta < 0 ? '−' : '+'}${num(Math.round(S.effectiveStep(plan) * 10) / 10)} min` : '0 min';
   $('dashChart').innerHTML = planChartSVG(plan, d.days ? d.index : null);
   $('dashSummary').textContent = !d.days ? `Pobudka codziennie o ${plan.to}.`
     : d.done ? `Plan zakończony. Budzik zostaje na ${plan.to}.`
@@ -252,6 +271,81 @@ function renderDashboard() {
   $('upcoming').innerHTML = planTableHTML(plan, rows, next.iso);
   $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`;
   $('preview').disabled = armed;
+  renderScore(now);
+}
+
+// ---------- punkty ----------
+function renderScore(now = new Date()) {
+  const plan = settings.plan;
+  const today = S.toISODate(now);
+  const sc = scorePlan(plan, settings.checkins, today);
+
+  // Karta wpisu: ręcznie wybrany dzień albo dziś, gdy pora pobudki blisko i brak wpisu.
+  const todayTarget = S.planDay(plan, today).minutes;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const autoToday = canCheckIn(plan, today, today) && !settings.checkins[today] && nowMin >= todayTarget - 120;
+  const day = checkinDay ?? (autoToday ? today : null);
+  $('checkinWin').hidden = !day;
+  if (day) {
+    const target = settings.checkins[day]?.target ?? S.planDay(plan, day).minutes;
+    $('checkinTitle').textContent = day === today ? 'Dzisiejsza pobudka' : `Pobudka: ${ago(day)}, ${shortDate(day)}`;
+    $('checkinTarget').textContent = `Cel na ten dzień: ${S.formatHM(target)}. O której naprawdę wstałeś?`;
+    $('wokeNow').hidden = day !== today;
+    $('checkinCancel').hidden = !checkinDay;
+    if (document.activeElement !== $('wokeAt')) $('wokeAt').value = toInput(S.formatHM(settings.checkins[day]?.wake ?? (day === today ? nowMin : target)));
+  }
+
+  $('scoreTotal').textContent = String(sc.total);
+  $('scoreStreak').textContent = sc.streak ? `${sc.streak} ${daysWord(sc.streak)}` : '–';
+  $('scoreStreakNote').textContent = sc.multiplier > 1
+    ? `×${sc.multiplier}${sc.nextMultiplierIn ? ` · ×3 za ${sc.nextMultiplierIn}` : ''}`
+    : `×2 od 3 dni`;
+  $('scoreMiss').textContent = `${sc.missRun}/5`;
+  const best = Math.max(sc.best, settings.bestEver || 0);
+  $('scoreBest').textContent = String(best);
+  $('scoreBestNote').textContent = settings.bestEver > sc.best ? 'z poprzednich planów' : 'w tym planie';
+
+  // Pasek 14 dni: ostatnie dni planu do dziś, dalej dni przyszłe.
+  const byIso = Object.fromEntries(sc.days.map((d) => [d.iso, d]));
+  const first = S.daysBetween(plan.start, today) >= 13 ? S.addDays(today, -13) : plan.start;
+  const cells = [];
+  for (let i = 0; i < 14; i++) {
+    const iso = S.addDays(first, i);
+    const d = byIso[iso];
+    const future = S.daysBetween(today, iso) > 0 || (!d && iso === today);
+    const cls = future ? 'future' : d ? `${d.tier.id}${d.reset ? ' reset' : ''}` : 'future';
+    const m = d && d.multiplier > 1 ? `×${d.multiplier}` : '';
+    const label = S.fromISODate(iso).getDate();
+    cells.push(`<div class="day${iso === today ? ' today' : ''}"><span class="m">${m}</span><span class="box ${cls}"></span><span class="d">${label}</span></div>`);
+  }
+  $('scoreDays').innerHTML = cells.join('');
+
+  const last = [...sc.days].reverse().find((d) => d.wake !== null);
+  $('scoreLast').textContent = !sc.days.length ? `Punkty liczą się od pierwszego dnia planu (${shortDate(plan.start)}).`
+    : !last ? 'Brak wpisów. Rano zapisz, o której wstałeś.'
+    : `${ago(last.iso)[0].toUpperCase()}${ago(last.iso).slice(1)}: ${S.formatHM(last.wake)} (cel ${S.formatHM(last.target)}) · ${last.tier.name} +${last.base}`
+      + `${last.multiplier > 1 ? ` ×${last.multiplier}` : ''}${last.bonus ? ` · cel osiągnięty +${last.bonus}` : ''}${last.reset ? ' · wynik wyzerowany' : ''}`;
+
+  // Linki do wpisów: brakujące albo do poprawy w oknie EDITABLE_DAYS_BACK.
+  const links = [];
+  for (let back = EDITABLE_DAYS_BACK; back >= 0; back--) {
+    const iso = S.addDays(today, -back);
+    if (!canCheckIn(plan, iso, today) || iso === day) continue;
+    const has = settings.checkins[iso];
+    if (back === 0 && !has) continue; // dzisiejszy wpis pokazuje karta u góry
+    links.push(`<button class="btn small" type="button" data-checkin="${iso}">${has ? 'Popraw' : 'Uzupełnij'}: ${ago(iso)}</button>`);
+  }
+  $('checkinLinks').innerHTML = links.join('');
+  $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${b.earned ? '★' : '☆'} ${b.name}</span>`).join('');
+}
+
+function saveCheckin(iso, wake) {
+  const target = settings.checkins[iso]?.target ?? S.planDay(settings.plan, iso).minutes;
+  settings.checkins[iso] = { wake, target };
+  checkinDay = null;
+  save();
+  log(`POBUDKA ${iso}: ${S.formatHM(wake)} (cel ${S.formatHM(target)})`);
+  render();
 }
 
 // ---------- dźwięk ----------
@@ -313,24 +407,32 @@ function holdRepeat(btn, fn) {
   let t1 = null, t2 = null;
   const stop = () => { clearTimeout(t1); clearInterval(t2); };
   btn.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || btn.disabled) return;
     e.preventDefault();
+    stop();
+    try { btn.setPointerCapture(e.pointerId); } catch { /* brak obsługi */ }
     fn();
-    t1 = setTimeout(() => { t2 = setInterval(fn, 90); }, 450);
+    t1 = setTimeout(() => { t2 = setInterval(fn, 120); }, 450);
   });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, stop);
+  // VoiceOver i klawiatura wysyłają sam 'click' (detail 0), bez zdarzeń wskaźnika.
+  btn.addEventListener('click', (e) => { if (e.detail === 0) fn(); });
 }
 
 function bindSetup() {
   const onTime = (id, key) => $(id).addEventListener('change', () => {
-    if (!$(id).value) return;
+    if (!$(id).value) { fillSetup(); return; } // „Wyczyść” w iOS: przywróć wartość
     draft[key] = fromInput($(id).value);
     render();
   });
   onTime('from', 'from');
   onTime('to', 'to');
-  $('start').addEventListener('change', () => { if ($('start').value) { draft.start = $('start').value; render(); } });
+  $('start').addEventListener('change', () => {
+    if ($('start').value) { draft.start = $('start').value; render(); } else fillSetup();
+  });
+  $('planDetails').addEventListener('toggle', render);
   document.querySelectorAll('[data-step]').forEach((b) => holdRepeat(b, () => {
-    draft.step = clamp(Math.round(draft.step) + Number(b.dataset.step), 1, 60);
+    draft.step = clamp(Math.round(S.effectiveStep(draft)) + Number(b.dataset.step), S.minStep(draft), S.maxStep(draft));
     render();
   }));
   document.querySelectorAll('[data-days]').forEach((b) => holdRepeat(b, () => {
@@ -349,6 +451,9 @@ function bindDashboard() {
   $('endPlan').addEventListener('click', () => {
     if (!confirm('Zakończyć plan? Budzik zostanie rozbrojony.')) return;
     disarm('koniec planu');
+    const sc = scorePlan(settings.plan, settings.checkins, todayIso());
+    settings.bestEver = Math.max(settings.bestEver || 0, sc.best);
+    settings.checkins = {}; // punkty należą do planu; rekord zostaje
     settings.planActive = false;
     save();
     openSetup({ ...settings.plan, start: S.addDays(S.toISODate(new Date()), 1) });
@@ -365,6 +470,21 @@ function bindDashboard() {
     render();
   });
   $('resume').addEventListener('click', () => { engine?.resume(); hideProblem(); log('WZNOWIONO'); });
+
+  const now = () => new Date();
+  $('wokeNow').addEventListener('click', () => saveCheckin(todayIso(), now().getHours() * 60 + now().getMinutes()));
+  $('wokeSave').addEventListener('click', () => {
+    if (!$('wokeAt').value) return;
+    saveCheckin(checkinDay ?? todayIso(), S.parseHM(fromInput($('wokeAt').value)));
+  });
+  $('checkinCancel').addEventListener('click', () => { checkinDay = null; render(); });
+  $('checkinLinks').addEventListener('click', (e) => {
+    const iso = e.target.closest('[data-checkin]')?.dataset.checkin;
+    if (!iso) return;
+    checkinDay = iso;
+    render();
+    $('checkinWin').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   $('sound').addEventListener('change', () => { settings.sound = $('sound').value; changed(); });
   $('volume').addEventListener('input', () => { settings.volume = Number($('volume').value); $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`; });

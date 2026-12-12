@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseHM, formatHM, addDays, daysBetween, planDays, stepForDays, planDay, planList, planEndDate,
-  nextAlarm, crossesMidnight, SUGGESTED_STEP,
+  nextAlarm, crossesMidnight, SUGGESTED_STEP, minStep, maxStep, isValidPlan, MAX_DAYS,
 } from '../js/schedule.js';
 
 const plan = { from: '10:00', to: '7:00', start: '2026-12-13', step: 5 };
@@ -85,4 +85,26 @@ test('nextAlarm: dziś albo jutro, godzina z dnia alarmu', () => {
   const fixed = { from: '7:00', to: '7:00', start: '2026-12-13', step: 5 };
   assert.equal(nextAlarm(fixed, new Date(2026, 11, 13, 5, 0)).at.getTime(), new Date(2026, 11, 13, 7, 0).getTime());
   assert.equal(nextAlarm(fixed, new Date(2026, 11, 13, 7, 0)).at.getTime(), new Date(2026, 11, 14, 7, 0).getTime());
+});
+
+test('długi plan z małym krokiem kończy się dokładnie na celu (limit dni)', () => {
+  const p = { from: '12:00', to: '5:00', start: '2026-12-13', step: 1 }; // 420 min > 365 dni
+  assert.equal(minStep(p), 2);
+  assert.equal(planDays(p), MAX_DAYS);
+  assert.equal(planList(p).at(-1).minutes, 300);
+  assert.equal(planDay(p, '2030-01-01').minutes, 300);
+});
+
+test('krok większy niż różnica: jeden dzień, granice kroku', () => {
+  const p = { from: '7:00', to: '6:55', start: '2026-12-13', step: 60 };
+  assert.equal(maxStep(p), 5);
+  assert.equal(planDays(p), 1);
+  assert.equal(planDay(p, '2026-12-14').minutes, 415);
+});
+
+test('walidacja zapisanego planu', () => {
+  assert.equal(isValidPlan(plan), true);
+  assert.equal(isValidPlan({ ...plan, step: NaN }), false);
+  assert.equal(isValidPlan({ ...plan, from: 'x' }), false);
+  assert.equal(isValidPlan({ ...plan, start: undefined }), false);
 });

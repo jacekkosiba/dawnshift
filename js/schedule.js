@@ -40,12 +40,18 @@ export const planDelta = (plan) => parseHM(plan.to) - parseHM(plan.from);
 // Plan przez północ (np. 0:30 → 23:30) nie ma sensu dla porannej pobudki.
 export const crossesMidnight = (plan) => Math.abs(planDelta(plan)) > 720;
 
+// Najmniejsza i największa sensowna dzienna zmiana dla planu (plan trwa najwyżej MAX_DAYS dni).
+export const minStep = (plan) => Math.max(1, Math.ceil(Math.abs(planDelta(plan)) / MAX_DAYS));
+export const maxStep = (plan) => Math.max(1, Math.abs(planDelta(plan)));
+
+// Dzienna zmiana faktycznie użyta w planie (w granicach minStep..maxStep, ułamki dozwolone).
+export const effectiveStep = (plan) => Math.min(maxStep(plan), Math.max(Math.abs(planDelta(plan)) / MAX_DAYS, Number(plan.step) || SUGGESTED_STEP));
+
 // Liczba dni dojścia przy danej dziennej zmianie (0 = stała godzina).
 export function planDays(plan) {
   const diff = Math.abs(planDelta(plan));
   if (diff === 0) return 0;
-  const step = Math.max(0.1, plan.step);
-  return Math.min(MAX_DAYS, Math.ceil(diff / step - 1e-9));
+  return Math.min(MAX_DAYS, Math.ceil(diff / effectiveStep(plan) - 1e-9));
 }
 
 // Dzienna zmiana potrzebna, żeby dojść do celu w `days` dni.
@@ -59,7 +65,7 @@ export function planDay(plan, iso) {
   const delta = planDelta(plan);
   const days = planDays(plan);
   const index = Math.min(days, Math.max(0, daysBetween(plan.start, iso)));
-  const moved = Math.min(Math.abs(delta), plan.step * index);
+  const moved = index >= days ? Math.abs(delta) : Math.min(Math.abs(delta), effectiveStep(plan) * index);
   return { index, days, minutes: Math.round(parseHM(plan.from) + Math.sign(delta) * moved), done: index >= days };
 }
 
@@ -72,6 +78,17 @@ export function planList(plan) {
     out.push({ iso, ...planDay(plan, iso) });
   }
   return out;
+}
+
+// Czy zapisany plan ma poprawne pola (np. po ręcznej zmianie danych albo starej wersji aplikacji).
+export function isValidPlan(plan) {
+  try {
+    parseHM(plan.from);
+    parseHM(plan.to);
+    return /^\d{4}-\d{2}-\d{2}$/.test(plan.start) && Number.isFinite(Number(plan.step)) && Number(plan.step) > 0;
+  } catch {
+    return false;
+  }
 }
 
 // Najbliższy alarm po chwili `now`: dziś, jeśli godzina jeszcze nie minęła, inaczej jutro.

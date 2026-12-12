@@ -1,7 +1,7 @@
 // Ustawienia w localStorage, własny dźwięk w IndexedDB.
 // Klucze mają prefiks ścieżki, żeby podgląd gałęzi (/preview/...) nie mieszał się z wersją główną.
 
-import { toISODate, addDays, SUGGESTED_STEP } from './schedule.js';
+import { toISODate, addDays, SUGGESTED_STEP, isValidPlan } from './schedule.js';
 
 const PREFIX = `dawnshift:${location.pathname.replace(/[^/]*$/, '')}`;
 const KEY = `${PREFIX}settings`;
@@ -18,6 +18,8 @@ export function defaults(now = new Date()) {
     engine: 'loop',
     keepScreen: false,
     armedFor: null, // ISO czas alarmu, gdy uzbrojony (do wykrycia zamknięcia aplikacji)
+    checkins: {}, // { 'RRRR-MM-DD': { wake, target } } — realne pobudki w bieżącym planie
+    bestEver: 0, // rekord punktów z zakończonych planów
   };
 }
 
@@ -25,8 +27,11 @@ export function load() {
   const d = defaults();
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    const plan = { ...d.plan, ...(s.plan || {}) };
-    return { ...d, ...s, plan };
+    let plan = { ...d.plan, ...(s.plan || {}) };
+    let planActive = s.planActive ?? d.planActive;
+    if (!isValidPlan(plan)) { plan = d.plan; planActive = false; } // uszkodzony zapis: zacznij od nowego planu
+    const checkins = s.checkins && typeof s.checkins === 'object' ? s.checkins : {};
+    return { ...d, ...s, plan, planActive, checkins };
   } catch {
     return d;
   }
