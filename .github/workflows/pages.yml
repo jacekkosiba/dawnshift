@@ -6,7 +6,6 @@ on:
   push:
   delete:
   workflow_dispatch:
-concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   redispatch:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
@@ -17,6 +16,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
   deploy:
     if: github.ref == 'refs/heads/main'
+    concurrency: { group: pages-deploy, cancel-in-progress: true }
     runs-on: ubuntu-latest
     permissions: { contents: read, pages: write, id-token: write }
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
