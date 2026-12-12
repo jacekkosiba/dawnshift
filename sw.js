@@ -1,0 +1,27 @@
+// Service worker: aplikacja działa bez internetu. Strategia „najpierw sieć”, więc nowa wersja
+// jest widoczna od razu, a kopia z pamięci służy tylko, gdy sieci brak.
+// Obsługuje tylko pliki własnej aplikacji: pomija test/ i podglądy gałęzi (preview/).
+const SCOPE = new URL(self.registration.scope);
+const CACHE = `dawnshift:${SCOPE.pathname}`;
+const ASSETS = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'js/app.js', 'js/engines.js', 'js/schedule.js', 'js/sounds.js', 'js/store.js', 'js/wav.js'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== SCOPE.origin) return;
+  const rel = url.pathname.slice(SCOPE.pathname.length);
+  if (!url.pathname.startsWith(SCOPE.pathname) || rel.startsWith('test/') || rel.startsWith('preview/')) return;
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(e.request, { ignoreSearch: true })),
+  );
+});

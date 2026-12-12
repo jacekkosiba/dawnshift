@@ -1,4 +1,112 @@
 <!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dawnshift</title><style>body{font-family:-apple-system,system-ui,sans-serif;background:#0f1420;color:#e8ecf4;padding:24px}a{color:#f5b942}</style></head>
-<body><h1>⏰ Dawnshift</h1><p>Aplikacja w budowie. Na razie: <a href="test/">test dźwięku alarmu</a>.</p></body></html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dawnshift">
+<meta name="theme-color" content="#0f1420">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>Dawnshift</title>
+</head>
+<body>
+<header>
+  <h1>Dawnshift</h1>
+  <p class="sub">Budzik w słuchawkach, który stopniowo przesuwa Twoją pobudkę</p>
+</header>
+
+<main>
+  <section class="card hero" id="hero">
+    <div class="label">Następny alarm</div>
+    <div class="big" id="nextTime">–</div>
+    <div class="muted" id="nextWhen"></div>
+    <div class="muted" id="goalProgress"></div>
+    <div id="problem" class="banner warn" hidden></div>
+    <div id="lost" class="banner warn" hidden>Aplikacja była zamknięta, więc alarm nie zagra. Uzbrój budzik ponownie.</div>
+    <button id="arm" class="primary">Uzbrój budzik</button>
+    <div id="armedBox" hidden>
+      <div class="banner ok">✓ Uzbrojony na <b id="armedTime"></b>. Zostaw aplikację otwartą: możesz zablokować iPada, ale nie zamykaj jej gestem w górę. Słuchawki mają być połączone.</div>
+      <button id="disarm" class="secondary">Rozbrój</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Godzina pobudki</h2>
+    <div class="seg" role="tablist">
+      <button data-mode="fixed" role="tab">Stała godzina</button>
+      <button data-mode="goal" role="tab">Cel stopniowy</button>
+    </div>
+    <div id="fixedBox">
+      <label class="row">Budź mnie o <input type="time" id="time"></label>
+    </div>
+    <div id="goalBox" hidden>
+      <div class="grid2">
+        <label>Teraz wstaję o<input type="time" id="goalFrom"></label>
+        <label>Chcę wstawać o<input type="time" id="goalTo"></label>
+        <label>Pierwszy dzień<input type="date" id="goalStart"></label>
+        <label>Dojście w (dni)<input type="number" id="goalDays" min="1" max="365" inputmode="numeric"></label>
+      </div>
+      <p id="goalSummary"></p>
+      <details>
+        <summary>Plan dzień po dniu</summary>
+        <table id="plan"></table>
+      </details>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Dźwięk</h2>
+    <label class="row">Sygnał
+      <select id="sound"></select>
+      <button id="preview" class="secondary small" type="button">▶︎ Odsłuchaj</button>
+    </label>
+    <div class="row file">Własny plik dźwiękowy
+      <input type="file" id="customFile" accept="audio/*">
+      <span id="customName" class="muted"></span>
+      <button id="customDelete" class="secondary small" type="button" hidden>Usuń</button>
+    </div>
+    <label class="row">Głośność <input type="range" id="volume" min="0.05" max="1" step="0.05"> <span id="volumeVal"></span></label>
+    <p class="hint">To część głośności iPada: ustaw przyciski głośności iPada na stałym poziomie, a tu dobierz głośność alarmu.</p>
+    <label class="row"><input type="checkbox" id="fade"> Łagodne narastanie przez 30 s</label>
+    <div class="grid2">
+      <label>Drzemka
+        <select id="snooze"><option value="5">5 min</option><option value="9">9 min</option><option value="10">10 min</option><option value="15">15 min</option></select>
+      </label>
+      <label>Dzwoń najwyżej
+        <select id="maxRing"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select>
+      </label>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary><h2>Zaawansowane</h2></summary>
+    <label class="row">Sposób odtwarzania <select id="engine"></select></label>
+    <label class="row"><input type="checkbox" id="keepScreen"> Nie wygaszaj ekranu, gdy budzik jest uzbrojony</label>
+    <p class="hint">Gdy alarm nie gra przy zablokowanym iPadzie, zostaw włączony ekran: aplikacja na wierzchu działa zawsze.</p>
+    <div class="grid2">
+      <button id="logCopy" class="secondary" type="button">Kopiuj dziennik</button>
+      <button id="logClear" class="secondary" type="button">Wyczyść dziennik</button>
+    </div>
+    <pre id="log"></pre>
+    <p class="muted small-text"><a href="test/">Strona testowa dźwięku</a></p>
+  </details>
+</main>
+
+<div id="ringing" class="overlay" hidden>
+  <div class="ring-time" id="ringTime"></div>
+  <div class="ring-hello">Dzień dobry!</div>
+  <div class="ring-buttons">
+    <button id="snoozeBtn" class="secondary">Drzemka</button>
+    <button id="stopBtn" class="primary">Wyłącz</button>
+  </div>
+</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+<audio id="previewPlayer" preload="auto" playsinline></audio>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

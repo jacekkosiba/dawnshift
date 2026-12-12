@@ -6,10 +6,15 @@ Dawnshift: budzik na iPada (iPad 7. gen., iPadOS 18) jako strona/PWA na GitHub P
 Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homelab). Skrypty w `tools/` mają działać na obu systemach: bash + narzędzia dostępne w obu (`node`, `ffmpeg`, `python3`), bez flag specyficznych dla GNU albo BSD.
 
 ## Struktura
-- `index.html`: aplikacja (na razie strona startowa).
-- `test/`: strona testowa sposobów odtwarzania alarmu w tle (`test/lib.js`: czyste funkcje audio).
-- `tests/`: testy jednostkowe (`npm test`, Node 22).
-- `tools/make-hls.sh`: generuje `test/hls/` (wymaga `ffmpeg`, `ffprobe`). `tools/make-icons.py`: ikony.
+- `index.html`, `app.css`, `js/`: aplikacja (ES modules, bez budowania).
+  - `js/schedule.js`: harmonogram (stała godzina, cel stopniowy), czyste funkcje.
+  - `js/sounds.js`: syntezowane sygnały, głośność, narastanie (`buildRing`: intro + pętla).
+  - `js/engines.js`: wymienne silniki odtwarzania (`loop` = cicha pętla + zegar JS, `webaudio`).
+  - `js/store.js`: ustawienia (localStorage), własny dźwięk (IndexedDB), dziennik.
+  - `sw.js`: service worker (najpierw sieć, kopia offline).
+- `test/`: strona testowa sposobów odtwarzania alarmu w tle (diagnostyka na iPadzie).
+- `tests/`: testy jednostkowe (`npm test`, Node 22, strefa Europe/Warsaw).
+- `tools/make-hls.sh`: generuje `test/hls/` (wymaga `ffmpeg`, `ffprobe`). `tools/make-icons.py`: ikony (`icons/`, `test/`).
 
 ## Praca
 - Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):

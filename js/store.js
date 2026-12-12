@@ -1,0 +1,66 @@
+// Ustawienia w localStorage, własny dźwięk w IndexedDB.
+// Klucze mają prefiks ścieżki, żeby podgląd gałęzi (/preview/...) nie mieszał się z wersją główną.
+
+import { toISODate, addDays } from './schedule.js';
+
+const PREFIX = `dawnshift:${location.pathname.replace(/[^/]*$/, '')}`;
+const KEY = `${PREFIX}settings`;
+
+export function defaults(now = new Date()) {
+  return {
+    mode: 'fixed',
+    time: '7:00',
+    goal: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), days: 30 },
+    sound: 'chime',
+    volume: 0.6,
+    fade: true,
+    snooze: 9,
+    maxRing: 10,
+    engine: 'loop',
+    keepScreen: false,
+    armedFor: null, // ISO czas alarmu, gdy uzbrojony (do wykrycia zamknięcia aplikacji)
+  };
+}
+
+export function load() {
+  const d = defaults();
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...d, ...s, goal: { ...d.goal, ...(s.goal || {}) } };
+  } catch {
+    return d;
+  }
+}
+
+export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+
+// ---- dziennik ----
+const LOG = `${PREFIX}log`;
+export function log(text) {
+  const t = new Date().toLocaleString('pl-PL', { hour12: false });
+  localStorage.setItem(LOG, ((localStorage.getItem(LOG) || '') + `${t} ${text}\n`).slice(-30000));
+}
+export const readLog = () => localStorage.getItem(LOG) || '';
+export const clearLog = () => localStorage.removeItem(LOG);
+
+// ---- własny dźwięk (IndexedDB) ----
+function db() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(`${PREFIX}db`, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const t = d.transaction('files', mode);
+    const req = fn(t.objectStore('files'));
+    t.oncomplete = () => resolve(req?.result);
+    t.onerror = () => reject(t.error);
+  });
+}
+export const saveCustomSound = (name, data) => tx('readwrite', (s) => s.put({ name, data }, 'custom'));
+export const loadCustomSound = () => tx('readonly', (s) => s.get('custom'));
+export const deleteCustomSound = () => tx('readwrite', (s) => s.delete('custom'));
