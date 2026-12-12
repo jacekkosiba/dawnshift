@@ -87,13 +87,12 @@
   <!-- ===================== DASHBOARD ===================== -->
   <section id="dashboard" class="screen" hidden>
     <div class="window" id="checkinWin" hidden>
-      <div class="titlebar"><span id="checkinTitle"></span></div>
+      <div class="titlebar"><span data-i18n="todaysWake"></span></div>
       <div class="body center">
-        <p class="muted" id="checkinTarget"></p>
-        <button id="wokeNow" class="btn primary wide" type="button" data-i18n="wokeNow"></button>
+        <p id="checkinTarget"></p>
         <div class="actions">
           <input type="time" id="wokeAt" class="time inline" aria-label="time">
-          <button id="wokeSave" class="btn" type="button" data-i18n="wokeSave"></button>
+          <button id="wokeSave" class="btn primary" type="button" data-i18n="wokeSave"></button>
         </div>
         <button id="checkinCancel" class="btn small ghost" type="button" data-i18n="cancel" hidden></button>
       </div>
@@ -104,14 +103,12 @@
       <div class="body center">
         <div class="clock" id="nextTime">–</div>
         <div class="muted" id="nextWhen"></div>
-        <div id="problem" class="notice" hidden><span id="problemText"></span> <button id="resume" class="btn small" type="button" data-i18n="resume" hidden></button></div>
-        <div id="lost" class="notice" data-i18n="lost" hidden></div>
-        <button id="arm" class="btn primary wide" type="button" data-i18n="arm"></button>
-        <div id="armedBox" hidden>
-          <p class="armed"><span class="dot"></span> <span data-i18n="armedFor"></span> <b id="armedTime"></b></p>
-          <p class="hint" data-i18n="armedHint"></p>
-          <button id="disarm" class="btn wide" type="button" data-i18n="disarm"></button>
+        <div id="alarmOnBox" hidden>
+          <p class="armed"><span class="dot"></span> <span data-i18n="alarmOn"></span></p>
+          <p class="hint" data-i18n="alarmOnHint"></p>
         </div>
+        <div id="alarmOffBox" class="notice off" hidden><b data-i18n="alarmOff"></b></div>
+        <div id="problem" class="notice" hidden><span id="problemText"></span></div>
       </div>
     </div>
 
@@ -125,8 +122,7 @@
           <div><span class="caption" data-i18n="best"></span><span class="mono" id="scoreBest"></span><span class="note" id="scoreBestNote"></span></div>
         </div>
         <div class="days" id="scoreDays"></div>
-        <p class="summary" id="scoreLast"></p>
-        <div class="actions" id="checkinLinks"></div>
+        <p class="summary"><span id="scoreLast"></span> <button id="changeToday" class="btn small ghost" type="button" data-i18n="change" hidden></button></p>
         <div class="badges" id="badges"></div>
         <details class="plain">
           <summary data-i18n="rules"></summary>
@@ -142,6 +138,17 @@
             <p data-i18n="rulesStreak"></p>
             <p data-i18n="rulesReset"></p>
           </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="window">
+      <div class="titlebar"><span data-i18n="history"></span></div>
+      <div class="body">
+        <table class="plan hist" id="history"></table>
+        <details class="plain" id="historyMore" hidden>
+          <summary data-i18n="historyAll"></summary>
+          <table class="plan hist" id="historyAllTable"></table>
         </details>
       </div>
     </div>

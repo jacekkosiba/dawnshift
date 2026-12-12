@@ -1,12 +1,14 @@
 // Silniki odtwarzania alarmu. Wspólny interfejs:
 //   arm(at: Date, ring: { sr, intro, loop }, { maxRingMin })  — wywołać w geście użytkownika
 //       (iOS wymaga gestu do startu dźwięku)
-//   tick(now) → null | 'ring' (właśnie zaczęło dzwonić) | 'missed' (alarm nie zagrał; powód w hakach)
-//   snooze(at: Date), stop(), resume() (gest: wznów po przerwaniu)
-// Haki: onEvent(text) do dziennika, onProblem(key, params) przy przerwaniu odtwarzania (klucz i18n p_*).
+//   next(at: Date)  — po dzwonieniu/drzemce: cisza do następnego alarmu, bez gestu (dźwięk już gra)
+//   tick(now) → null | 'ring' (właśnie zaczęło dzwonić) | 'missed' (JS spał za długo)
+//   isActive() → czy dźwięk naprawdę działa (do statusu „budzik włączony”)
+//   stop()  — całkowite wyłączenie (koniec planu)
+// Haki: onEvent(text) do dziennika, onProblem(key, params) (klucz i18n p_*), onChange() przy zmianie stanu.
 //
-// Zasada: alarm gra tylko w słuchawkach. Rozłączenie słuchawek Bluetooth zatrzymuje element <audio>;
-// wtedy nie wznawiamy go sami, bo dźwięk poszedłby z głośnika iPada.
+// Zasada: alarm dzwoni zawsze. iPadOS sam kieruje dźwięk do słuchawek, gdy są połączone, inaczej do głośnika.
+// Rozłączenie słuchawek pauzuje element <audio>, więc od razu wznawiamy odtwarzanie (pójdzie z głośnika).
 //
 // Który silnik działa przy zablokowanym iPadzie, rozstrzyga strona test/ (sposób 2 = loop, 3 = webaudio).
 
@@ -19,6 +21,7 @@ const MAX_LATE_MS = 60 * 60000; // silnik zależny od JS: alarm spóźniony o go
 function playbackSession() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
 }
+const hm = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 class Base {
   constructor(hooks) {
@@ -29,16 +32,15 @@ class Base {
   }
   event(t) { this.hooks.onEvent?.(t); }
   problem(key, params) { this.hooks.onProblem?.(key, params); }
+  changed() { this.hooks.onChange?.(); }
   tick(now = Date.now()) {
     if (!this.armed || this.ringing || !this.at || now < this.at.getTime()) return null;
-    const late = now - this.at.getTime();
-    if (this.requiresJs && late > MAX_LATE_MS) {
-      this.problem('p_missedAsleep', { t: `${this.at.getHours()}:${String(this.at.getMinutes()).padStart(2, '0')}` });
-      this.stop();
+    if (this.requiresJs && now - this.at.getTime() > MAX_LATE_MS) {
+      this.problem('p_missedAsleep', { t: hm(this.at) });
       return 'missed';
     }
-    if (this.startRing(now) === false) { this.stop(); return 'missed'; }
     this.ringing = true;
+    this.startRing(now);
     return 'ring';
   }
 }
@@ -50,14 +52,22 @@ export class LoopEngine extends Base {
     super(hooks);
     this.audio = audio;
     this.urls = [];
-    this.halted = false;
-    this.switchedAt = 0; // zdarzenia 'pause' po naszej podmianie źródła przychodzą asynchronicznie
+    this.resumes = []; // czasy wznowień po pauzie z zewnątrz (ochrona przed pętlą)
     audio.addEventListener('pause', () => {
-      if (this.armed && !audio.ended && performance.now() - this.switchedAt > 1500) {
-        this.halted = true;
-        this.problem('p_interrupted');
-      }
+      // Nasza własna podmiana źródła: play() od razu zeruje „paused”, więc spóźnione zdarzenie nic nie robi.
+      if (!this.armed || audio.ended || !audio.paused) return;
+      // System zatrzymał dźwięk (rozłączone słuchawki, inny dźwięk): wznów od razu — pójdzie z głośnika.
+      const now = performance.now();
+      this.resumes = this.resumes.filter((t) => now - t < 10000);
+      if (this.resumes.length >= 5) { this.event('pauza z zewnątrz: za często, stop'); this.problem('p_alarmOff'); this.changed(); return; }
+      this.resumes.push(now);
+      this.event('pauza z zewnątrz: wznawiam');
+      audio.play().then(
+        () => { this.event('wznowione'); this.changed(); },
+        (e) => { if (e.name === 'AbortError') return; this.event(`wznowienie nieudane: ${e.name}`); this.problem('p_alarmOff'); this.changed(); },
+      );
     });
+    audio.addEventListener('playing', () => this.changed());
     audio.addEventListener('error', () => this.armed && this.problem('p_error', { err: audio.error?.code }));
   }
   url(parts, sr) {
@@ -66,19 +76,23 @@ export class LoopEngine extends Base {
     return u;
   }
   play(src, label) {
-    this.switchedAt = performance.now();
-    this.halted = false;
     this.audio.loop = true;
     this.audio.src = src;
     this.audio.play().then(
-      () => this.event(`${label}: gra`),
-      (e) => { if (e.name !== 'AbortError') { this.event(`${label}: błąd ${e.name}`); this.problem('p_cantPlay', { err: e.name }); } },
+      () => { this.event(`${label}: gra`); this.changed(); },
+      (e) => {
+        if (e.name === 'AbortError') return;
+        this.event(`${label}: błąd ${e.name}`);
+        this.problem('p_alarmOff');
+        this.changed();
+      },
     );
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
-    this.stop();
+    this.release();
     playbackSession();
     this.armed = true;
+    this.ringing = false;
     this.at = at;
     this.silentUrl ??= this.url([new Float32Array(SILENT_SR * 10)], SILENT_SR);
     this.play(this.silentUrl, 'cicha pętla'); // najpierw play() w geście, potem cięższa praca
@@ -89,38 +103,31 @@ export class LoopEngine extends Base {
     do { parts.push(ring.loop); len += ring.loop.length; } while (len < seconds * ring.sr);
     this.ringUrl = this.url(parts, ring.sr);
   }
-  startRing() {
-    if (this.halted) {
-      this.problem('p_missedHalted');
-      return false;
-    }
-    this.play(this.ringUrl, 'dzwonienie');
-    return true;
-  }
-  resume() {
-    if (this.armed && !this.ringing) this.play(this.silentUrl, 'wznowienie');
-  }
-  snooze(at) {
+  isActive() { return this.armed && !this.audio.paused; }
+  startRing() { this.play(this.ringUrl, 'dzwonienie'); }
+  next(at) {
     this.ringing = false;
     this.at = at;
-    this.play(this.silentUrl, 'drzemka');
+    this.play(this.silentUrl, 'cisza do następnego alarmu');
   }
-  stop() {
-    this.armed = false;
-    this.ringing = false;
-    this.halted = false;
-    this.at = null;
-    this.switchedAt = performance.now();
+  release() {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
     for (const u of this.urls) if (u !== this.silentUrl) URL.revokeObjectURL(u);
     this.urls = this.silentUrl ? [this.silentUrl] : [];
   }
+  stop() {
+    this.armed = false;
+    this.ringing = false;
+    this.at = null;
+    this.release();
+    this.changed();
+  }
 }
 
 // Web Audio: dzwonienie zaplanowane na zegarze AudioContext; cicha pętla podtrzymuje sesję.
-// Uwaga: Web Audio nie jest pauzowane przy rozłączeniu słuchawek, więc może zagrać z głośnika.
+// Web Audio nie jest pauzowane przy rozłączeniu słuchawek: dźwięk sam przechodzi na głośnik.
 export class WebAudioEngine extends Base {
   requiresJs = false;
   ensureContext() {
@@ -134,7 +141,8 @@ export class WebAudioEngine extends Base {
         // Po wstrzymaniu zegar audio stał: zaplanuj od nowa względem prawdziwej godziny.
         if (wasRunning && this.armed && !this.ringing) this.schedule(this.at);
         wasRunning = true;
-      } else if (this.armed) this.problem('p_suspended');
+      } else if (this.armed) this.problem('p_alarmOff');
+      this.changed();
     };
     const keep = ctx.createBufferSource();
     keep.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -146,7 +154,8 @@ export class WebAudioEngine extends Base {
   wake() {
     const ctx = this.ctx;
     ctx.resume().catch(() => {}).finally(() => {
-      if (this.armed && ctx.state !== 'running') this.problem('p_noAudio');
+      if (this.armed && ctx.state !== 'running') this.problem('p_alarmOff');
+      this.changed();
     });
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
@@ -167,6 +176,7 @@ export class WebAudioEngine extends Base {
     this.wake();
     this.schedule(at);
   }
+  isActive() { return this.armed && this.ctx?.state === 'running'; }
   schedule(at) {
     this.cancel();
     const ctx = this.ctx;
@@ -202,10 +212,8 @@ export class WebAudioEngine extends Base {
       this.wake();
       this.schedule(new Date(now));
     }
-    return true;
   }
-  resume() { if (this.armed) this.wake(); }
-  snooze(at) {
+  next(at) {
     this.ringing = false;
     this.at = at;
     this.schedule(at);
@@ -216,6 +224,7 @@ export class WebAudioEngine extends Base {
     this.at = null;
     this.cancel();
     this.ctx?.suspend().catch(() => {});
+    this.changed();
   }
 }
 

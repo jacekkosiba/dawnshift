@@ -22,7 +22,7 @@ test('podstawianie, liczebniki, nieznany klucz, przełączanie języka', () => {
   assert.equal(t('afterDays', { n: 5 }, 'pl'), 'po 5 dniach');
   assert.equal(t('no_such_key'), 'no_such_key');
   setLang('pl');
-  assert.equal(t('arm'), 'Uzbrój na noc');
+  assert.equal(t('alarmOn'), 'Budzik włączony');
   setLang('xx');
   assert.equal(getLang(), 'en');
 });

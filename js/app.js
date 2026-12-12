@@ -1,15 +1,19 @@
 import * as S from './schedule.js';
 import { planChartSVG } from './chart.js';
-import { scorePlan, canCheckIn, EDITABLE_DAYS_BACK } from './score.js';
+import { scorePlan, canCheckIn } from './score.js';
 import { SOUNDS, SAMPLE_RATE, soundCycle, mixdown, normalize, buildRing, renderRing } from './sounds.js';
 import { encodeWav } from './wav.js';
 import { ENGINES } from './engines.js';
 import { t, tHTML, setLang, getLang, locale, applyStatic } from './i18n.js';
 import * as store from './store.js';
 
+// Model: uruchomiony plan = włączony budzik. Po każdym dzwonieniu budzik sam ustawia się na następny dzień.
+// iPadOS wymaga dotknięcia, żeby włączyć dźwięk: każde dotknięcie ekranu włącza budzik, jeśli nie działa.
+
 const $ = (id) => document.getElementById(id);
 const CUSTOM_MAX_SECONDS = 300;
 const CUSTOM_MAX_BYTES = 40 * 1024 * 1024;
+const HISTORY_SHORT = 7;
 
 let settings = store.load();
 setLang(settings.lang);
@@ -21,8 +25,8 @@ const engines = {}; // jeden obiekt na silnik: słuchacze zdarzeń na <audio> do
 let wakeLock = null;
 let wakeLockPending = false;
 let ringStartedAt = 0;
-let snoozeUntil = null; // trwa drzemka: ponowne uzbrojenie (zmiana ustawień) jej nie kasuje
-let checkinDay = null; // dzień, dla którego otwarto ręczny wpis pobudki (null = automatycznie dziś)
+let snoozeUntil = null; // trwa drzemka: ponowne włączenie (zmiana ustawień) jej nie kasuje
+let editToday = false; // „Zmień” dzisiejszy wpis
 let wokeFilledFor = null; // dla którego dnia wypełniono pole godziny (render go potem nie nadpisuje)
 let problem = null; // { key, params } bieżącego komunikatu (do przetłumaczenia po zmianie języka)
 
@@ -48,10 +52,6 @@ function relDay(d, now = new Date()) {
   const diff = S.daysBetween(S.toISODate(now), S.toISODate(d));
   return diff === 0 ? t('today') : diff === 1 ? t('tomorrow') : longDate(S.toISODate(d));
 }
-function ago(iso) {
-  const back = S.daysBetween(iso, todayIso());
-  return back === 0 ? t('today') : back === 1 ? t('yesterday') : back === 2 ? t('dayBeforeYesterday') : shortDate(iso);
-}
 function countdown(ms) {
   const m = Math.max(0, Math.round(ms / 60000));
   return m >= 60 ? t('inHM', { h: Math.floor(m / 60), m: m % 60 }) : t('inM', { m });
@@ -61,12 +61,13 @@ function log(text) {
   if ($('log').offsetParent) $('log').textContent = store.readLog();
 }
 const save = () => store.save(settings);
-const isArmed = () => engine?.armed;
+const alarmActive = () => !!engine?.isActive();
 
-// ---------- silnik ----------
+// ---------- budzik ----------
 const hooks = {
   onEvent: (text) => log(text),
   onProblem: (key, params) => { log(`PROBLEM: ${t(key, params, 'pl')}`); showProblem(key, params); },
+  onChange: () => { renderStatus(); updateWakeLock(); },
 };
 function ensureEngine() {
   if (engine && engineId === settings.engine) return engine;
@@ -82,55 +83,65 @@ function currentCycle() {
   return soundCycle(settings.sound === 'custom' ? 'chime' : settings.sound);
 }
 
+const nextAt = () => (snoozeUntil && snoozeUntil > new Date() ? snoozeUntil : S.nextAlarm(settings.plan).at);
+
 function setMediaSession(at) {
   if ('mediaSession' in navigator && at) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Dawnshift', artist: t('mediaArtist', { t: hm(at) }) });
 }
 
-function arm() {
+// Włącz budzik na najbliższy alarm. Musi paść w geście (dotknięcie), bo iOS inaczej nie puści dźwięku.
+function turnOn() {
+  if (!settings.planActive || engine?.ringing) return;
   hideProblem();
-  $('lost').hidden = true;
-  const at = snoozeUntil && snoozeUntil > new Date() ? snoozeUntil : S.nextAlarm(settings.plan).at;
+  const at = nextAt();
   const ring = buildRing(currentCycle(), SAMPLE_RATE, settings.volume, settings.fade);
   ensureEngine().arm(at, ring, { maxRingMin: settings.maxRing });
-  settings.armedFor = at.toISOString();
-  save();
-  log(`UZBROJONY na ${at.toLocaleString('pl-PL')} (silnik ${engineId}, dźwięk ${settings.sound}, głośność ${Math.round(settings.volume * 100)}%)`);
+  log(`BUDZIK WŁĄCZONY na ${at.toLocaleString('pl-PL')} (silnik ${engineId}, dźwięk ${settings.sound}, głośność ${Math.round(settings.volume * 100)}%)`);
   setMediaSession(at);
   updateWakeLock();
   render();
 }
 
-function disarm(reason) {
+function turnOff(reason) {
   engine?.stop();
-  settings.armedFor = null;
-  save();
   $('ringing').hidden = true;
   ringStartedAt = 0;
   snoozeUntil = null;
-  $('resume').hidden = true;
-  log(`ROZBROJONY (${reason})`);
+  log(`BUDZIK WYŁĄCZONY (${reason})`);
   updateWakeLock();
   render();
 }
 
-// Zmiana ustawień przy uzbrojonym budziku: uzbrój od nowa (handler zmiany to gest, więc dźwięk ruszy).
+// Po dzwonieniu: cisza do następnego alarmu (bez gestu: dźwięk już gra).
+function afterRing(reason) {
+  $('ringing').hidden = true;
+  ringStartedAt = 0;
+  snoozeUntil = null;
+  const at = S.nextAlarm(settings.plan).at;
+  engine?.next(at);
+  log(`KONIEC DZWONIENIA (${reason}), następny alarm ${at.toLocaleString('pl-PL')}`);
+  setMediaSession(at);
+  render();
+}
+
+// Zmiana ustawień: włącz od nowa z nowym dźwiękiem/planem (handler zmiany to gest).
 function changed() {
   save();
-  if (isArmed() && !engine.ringing) arm();
+  if (settings.planActive && !engine?.ringing) turnOn();
   else render();
 }
 
 function showRingOverlay() {
   const d = S.planDay(settings.plan, todayIso());
   $('ringTime').textContent = hm(new Date());
-  $('ringDay').textContent = d.days ? (d.done ? cap(t('goalReached')) : t('ringDay', { i: d.index, n: d.days })) : '';
+  $('ringDay').textContent = d.days ? (d.done ? cap(t('goalReached')) : d.index === 0 ? t('dayStart') : t('ringDay', { i: d.index, n: d.days })) : '';
   $('snoozeBtn').textContent = t('snoozeN', { n: settings.snooze });
 }
 
 function tick() {
   const now = Date.now();
   const r = engine?.tick(now);
-  if (r === 'missed') { disarm('alarm przepadł'); return; }
+  if (r === 'missed') { afterRing('alarm przepadł: JS spał'); return; }
   if (r === 'ring') {
     ringStartedAt = now;
     snoozeUntil = null;
@@ -138,10 +149,10 @@ function tick() {
     showRingOverlay();
     $('ringing').hidden = false;
   }
-  if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) disarm(`dzwonił ${settings.maxRing} min`);
+  if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) afterRing(`dzwonił ${settings.maxRing} min`);
 }
 
-const wantWakeLock = () => isArmed() && settings.keepScreen && document.visibilityState === 'visible';
+const wantWakeLock = () => settings.planActive && settings.keepScreen && alarmActive() && document.visibilityState === 'visible';
 async function updateWakeLock() {
   if (wantWakeLock() && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
     wakeLockPending = true;
@@ -163,7 +174,6 @@ async function updateWakeLock() {
 function showProblem(key, params) {
   problem = { key, params };
   $('problemText').textContent = t(key, params);
-  $('resume').hidden = !isArmed() || engine.ringing;
   $('problem').hidden = false;
 }
 function hideProblem() { problem = null; $('problem').hidden = true; }
@@ -199,7 +209,7 @@ function applyLanguage() {
   $('engine').value = settings.engine;
   if (problem) showProblem(problem.key, problem.params);
   if (engine?.ringing) showRingOverlay();
-  if (isArmed()) setMediaSession(engine.at);
+  if (alarmActive()) setMediaSession(engine.at);
 }
 
 // ---------- ekran planu ----------
@@ -287,25 +297,29 @@ function savePlan() {
   settings.plan = { ...draft };
   settings.planActive = true;
   draft = null;
-  checkinDay = null;
+  editToday = false;
   save();
-  log(`PLAN ${wasActive ? 'zmieniony' : 'włączony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}`);
-  if (!engine?.ringing) arm(); // przycisk = gest, więc od razu uzbrajamy
+  log(`PLAN ${wasActive ? 'zmieniony' : 'uruchomiony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}`);
+  if (!engine?.ringing) turnOn(); // przycisk = gest, więc od razu włączamy budzik
   else render();
 }
 
 // ---------- dashboard ----------
+function renderStatus() {
+  if (!settings.planActive || draft) return;
+  const on = alarmActive() || !!engine?.ringing;
+  $('alarmOnBox').hidden = !on;
+  $('alarmOffBox').hidden = on;
+}
+
 function renderDashboard() {
   const now = new Date();
-  const armed = isArmed();
   const plan = settings.plan;
-  const next = armed ? { at: engine.at, iso: S.toISODate(engine.at) } : S.nextAlarm(plan, now);
+  const next = alarmActive() && engine.at ? { at: engine.at, iso: S.toISODate(engine.at) } : S.nextAlarm(plan, now);
 
   $('nextTime').textContent = hm(next.at);
   $('nextWhen').textContent = `${relDay(next.at, now)}, ${countdown(next.at - now)}`;
-  $('arm').hidden = armed;
-  $('armedBox').hidden = !armed;
-  if (armed) $('armedTime').textContent = t('armedAt', { t: hm(engine.at), rel: relDay(engine.at, now) });
+  renderStatus();
 
   const d = S.planDay(plan, next.iso);
   const before = S.daysBetween(plan.start, next.iso) < 0;
@@ -336,35 +350,47 @@ function renderDashboard() {
   }
   $('upcoming').innerHTML = planTableHTML(rows, next.iso);
   $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`;
-  $('preview').disabled = armed;
   // Punkty osobno: błąd w nich nie może zablokować budzika.
   try { renderScore(now); } catch (e) { log(`błąd punktów: ${e?.message || e}`); }
 }
 
-// ---------- punkty ----------
+// ---------- punkty i historia ----------
+function pointsText(x) {
+  const parts = [];
+  if (x.base) parts.push(`+${x.base}${x.multiplier > 1 ? ` ×${x.multiplier}` : ''}`);
+  if (x.bonus) parts.push(`+${x.bonus}`);
+  if (x.penalty) parts.push(`−${x.penalty}`);
+  if (x.reset) parts.push('→ 0');
+  return parts.join(' ') || '0';
+}
+
+function historyRowsHTML(days) {
+  const head = `<tr><th>${esc(t('histDate'))}</th><th>${esc(t('histTarget'))}</th><th>${esc(t('histWoke'))}</th><th></th><th>${esc(t('histPoints'))}</th></tr>`;
+  return head + days.map((x) => {
+    const miss = x.tier.id === 'miss' || x.tier.id === 'none';
+    return `<tr${miss ? ' class="miss"' : ''}><td>${esc(shortDate(x.iso))}</td><td>${S.formatHM(x.target)}</td>`
+      + `<td>${x.wake === null ? '–' : S.formatHM(x.wake)}</td><td>${esc(t(`tier_${x.tier.id}`))}</td><td class="pts">${esc(pointsText(x))}</td></tr>`;
+  }).join('');
+}
+
 function renderScore(now = new Date()) {
   const plan = settings.plan;
   const today = S.toISODate(now);
   const from = settings.scoreFrom;
   const sc = scorePlan(plan, settings.checkins, today, from);
+  const entry = settings.checkins[today];
 
-  // Karta wpisu: ręcznie wybrany dzień (o ile nadal w oknie) albo dziś, gdy pora pobudki blisko i brak wpisu.
-  if (checkinDay && !canCheckIn(plan, checkinDay, today, from)) checkinDay = null;
-  const todayTarget = S.planDay(plan, today).minutes;
-  const autoToday = canCheckIn(plan, today, today, from) && !settings.checkins[today] && minutesOf(now) >= todayTarget - 120;
-  const day = checkinDay ?? (autoToday ? today : null);
-  $('checkinWin').hidden = !day;
-  if (day) {
-    const entry = settings.checkins[day];
-    const target = entry?.target ?? S.planDay(plan, day).minutes;
-    $('checkinTitle').textContent = day === today ? t('todaysWake') : t('wakeOn', { ago: ago(day), date: shortDate(day) });
+  // Karta poranna: dziś, od 3 h przed celem, dopóki nie ma wpisu (albo „Zmień”).
+  const target = entry?.target ?? S.planDay(plan, today).minutes;
+  const can = canCheckIn(plan, today, today, from);
+  const show = can && (editToday || (!entry && minutesOf(now) >= target - 180));
+  $('checkinWin').hidden = !show;
+  if (show) {
     $('checkinTarget').textContent = t('checkinTarget', { t: S.formatHM(target) });
-    $('wokeNow').hidden = day !== today;
-    $('checkinCancel').hidden = !checkinDay;
-    if (wokeFilledFor !== day) {
-      // Wypełnij raz na dzień: istniejący wpis, dziś „teraz”, dla dni wstecz puste (świadomy wybór godziny).
-      $('wokeAt').value = entry ? toInput(S.formatHM(entry.wake)) : day === today ? toInput(S.formatHM(minutesOf(now))) : '';
-      wokeFilledFor = day;
+    $('checkinCancel').hidden = !editToday;
+    if (wokeFilledFor !== today) {
+      $('wokeAt').value = toInput(S.formatHM(entry ? entry.wake : minutesOf(now)));
+      wokeFilledFor = today;
     }
   } else wokeFilledFor = null;
 
@@ -389,34 +415,30 @@ function renderScore(now = new Date()) {
   }
   $('scoreDays').innerHTML = cells.join('');
 
-  const last = [...sc.days].reverse().find((x) => x.wake !== null);
-  if (!sc.days.length) $('scoreLast').textContent = t('scoreFrom', { date: shortDate(startIso) });
-  else if (!last) $('scoreLast').textContent = t('noEntries');
-  else {
-    const parts = [t('lastEntry', { Ago: cap(ago(last.iso)), wake: S.formatHM(last.wake), target: S.formatHM(last.target), tier: t(`tier_${last.tier.id}`), base: last.base })
-      + (last.multiplier > 1 ? ` ×${last.multiplier}` : '')];
-    if (last.bonus) parts.push(t('goalBonus', { n: last.bonus }));
-    if (last.reset) parts.push(t('scoreReset'));
-    $('scoreLast').textContent = parts.join(' · ');
+  const todayDay = byIso[today];
+  if (todayDay && todayDay.wake !== null) {
+    $('scoreLast').textContent = t('todayEntry', { wake: S.formatHM(todayDay.wake), tier: t(`tier_${todayDay.tier.id}`), pts: pointsText(todayDay) });
+    $('changeToday').hidden = editToday;
+  } else {
+    $('scoreLast').textContent = !sc.days.length ? t('scoreFrom', { date: shortDate(startIso) }) : '';
+    $('changeToday').hidden = true;
   }
-
-  // Linki do wpisów w oknie EDITABLE_DAYS_BACK (bez dnia, który już jest otwarty w karcie).
-  const links = [];
-  for (let back = EDITABLE_DAYS_BACK; back >= 0; back--) {
-    const iso = S.addDays(today, -back);
-    if (!canCheckIn(plan, iso, today, from) || iso === day) continue;
-    links.push(`<button class="btn small" type="button" data-checkin="${iso}">${esc(t(settings.checkins[iso] ? 'fix' : 'add', { ago: ago(iso) }))}</button>`);
-  }
-  $('checkinLinks').innerHTML = links.join('');
   $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${b.earned ? '★' : '☆'} ${esc(t(`badge_${b.id}`))}</span>`).join('');
+
+  // Historia: najnowsze dni na górze; krótka lista + wszystkie po rozwinięciu.
+  const hist = [...sc.days].reverse();
+  $('history').innerHTML = hist.length ? historyRowsHTML(hist.slice(0, HISTORY_SHORT)) : `<tr><td class="empty">${esc(t('noEntries'))}</td></tr>`;
+  $('historyMore').hidden = hist.length <= HISTORY_SHORT;
+  $('historyAllTable').innerHTML = $('historyMore').open ? historyRowsHTML(hist.slice(HISTORY_SHORT)) : '';
 }
 
-function saveCheckin(iso, wake) {
+function saveCheckin(wake) {
   const plan = settings.plan;
-  if (!canCheckIn(plan, iso, todayIso(), settings.scoreFrom) || !Number.isFinite(wake)) { checkinDay = null; render(); return; }
+  const iso = todayIso();
+  if (!canCheckIn(plan, iso, iso, settings.scoreFrom) || !Number.isFinite(wake)) return;
   const target = settings.checkins[iso]?.target ?? S.planDay(plan, iso).minutes;
   settings.checkins[iso] = { wake, target };
-  checkinDay = null;
+  editToday = false;
   wokeFilledFor = null;
   save();
   log(`POBUDKA ${iso}: ${S.formatHM(wake)} (cel ${S.formatHM(target)})`);
@@ -460,6 +482,7 @@ async function loadCustom() {
   fillSounds();
 }
 
+// Odsłuch przez ten sam silnik byłby ryzykowny (przerwałby ciszę budzika), więc osobny element.
 let previewTimer = null;
 let previewUrl = null;
 function preview() {
@@ -510,47 +533,42 @@ function bindSetup() {
 }
 
 function bindDashboard() {
-  $('arm').addEventListener('click', arm);
-  $('disarm').addEventListener('click', () => disarm('ręcznie'));
   $('editPlan').addEventListener('click', () => openSetup(settings.plan));
   $('endPlan').addEventListener('click', () => {
     if (!confirm(t('confirmEnd'))) return;
-    disarm('koniec planu');
+    turnOff('koniec planu');
     const sc = scorePlan(settings.plan, settings.checkins, todayIso(), settings.scoreFrom);
     settings.bestEver = Math.max(settings.bestEver || 0, sc.best);
     settings.checkins = {}; // punkty należą do planu; rekord zostaje
     settings.planActive = false;
-    checkinDay = null;
+    editToday = false;
     save();
     openSetup({ ...settings.plan, start: S.addDays(todayIso(), 1) });
   });
-  $('stopBtn').addEventListener('click', () => disarm('wyłączony'));
+  $('stopBtn').addEventListener('click', () => afterRing('wyłączony'));
   $('snoozeBtn').addEventListener('click', () => {
     const at = new Date(Date.now() + settings.snooze * 60000);
-    engine.snooze(at);
-    snoozeUntil = at;
     $('ringing').hidden = true;
-    settings.armedFor = at.toISOString();
-    save();
+    ringStartedAt = 0;
+    engine.next(at);
+    snoozeUntil = at;
     log(`DRZEMKA do ${hm(at)}`);
+    setMediaSession(at);
     render();
   });
-  $('resume').addEventListener('click', () => { engine?.resume(); hideProblem(); log('WZNOWIONO'); });
 
-  $('wokeNow').addEventListener('click', () => { const d = new Date(); saveCheckin(S.toISODate(d), minutesOf(d)); });
   $('wokeSave').addEventListener('click', () => {
     if (!$('wokeAt').value) { $('wokeAt').focus(); return; }
-    saveCheckin(checkinDay ?? todayIso(), S.parseHM(fromInput($('wokeAt').value)));
+    saveCheckin(S.parseHM(fromInput($('wokeAt').value)));
   });
-  $('checkinCancel').addEventListener('click', () => { checkinDay = null; render(); });
-  $('checkinLinks').addEventListener('click', (e) => {
-    const iso = e.target.closest('[data-checkin]')?.dataset.checkin;
-    if (!iso) return;
-    checkinDay = iso;
+  $('checkinCancel').addEventListener('click', () => { editToday = false; render(); });
+  $('changeToday').addEventListener('click', () => {
+    editToday = true;
     wokeFilledFor = null;
     render();
     $('checkinWin').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  $('historyMore').addEventListener('toggle', render);
 
   $('sound').addEventListener('change', () => { settings.sound = $('sound').value; changed(); });
   $('volume').addEventListener('input', () => { settings.volume = Number($('volume').value); $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`; });
@@ -558,12 +576,7 @@ function bindDashboard() {
   $('fade').addEventListener('change', () => { settings.fade = $('fade').checked; changed(); });
   $('snooze').addEventListener('change', () => { settings.snooze = Number($('snooze').value); save(); });
   $('maxRing').addEventListener('change', () => { settings.maxRing = Number($('maxRing').value); changed(); });
-  $('engine').addEventListener('change', () => {
-    const wasArmed = isArmed();
-    settings.engine = $('engine').value;
-    save();
-    if (wasArmed) arm(); // arm() przełącza silnik (ensureEngine)
-  });
+  $('engine').addEventListener('change', () => { settings.engine = $('engine').value; changed(); });
   $('keepScreen').addEventListener('change', () => { settings.keepScreen = $('keepScreen').checked; save(); updateWakeLock(); });
   $('preview').addEventListener('click', preview);
 
@@ -584,7 +597,9 @@ function bindDashboard() {
       log(`własny dźwięk: ${file.name}, ${(custom.cycle.length / SAMPLE_RATE).toFixed(1)} s`);
       fillSounds();
       render();
-      if (isArmed()) showProblem('p_rearmSound');
+      // Bez gestu nie można włączyć budzika od nowa: nowy dźwięk wejdzie przy następnym dotknięciu ekranu.
+      needsRestart = true;
+      showProblem('p_rearmSound');
     } catch (e) {
       showProblem('p_fileError', { err: e?.message || e?.name || e });
     }
@@ -594,7 +609,7 @@ function bindDashboard() {
     custom = null;
     if (settings.sound === 'custom') settings.sound = 'chime';
     fillSounds();
-    changed(); // przed await: ponowne uzbrojenie musi paść w geście
+    changed(); // przed await: ponowne włączenie musi paść w geście
     store.deleteCustomSound().catch((e) => log(`usuwanie dźwięku: ${e}`));
   });
 
@@ -606,15 +621,25 @@ function bindDashboard() {
   $('logClear').addEventListener('click', () => { store.clearLog(); $('log').textContent = ''; });
 
   // Przyciski na słuchawkach / ekranie blokady: w czasie dzwonienia wyłączają alarm,
-  // w nocy są ignorowane (przypadkowe wciśnięcie nie zatrzyma cichej pętli).
+  // poza tym są ignorowane (przypadkowe wciśnięcie nie wyłączy budzika).
   if ('mediaSession' in navigator) {
     const press = (what) => () => {
       log(`przycisk: ${what}`);
-      if (engine?.ringing) disarm(`przycisk ${what}`);
+      if (engine?.ringing) afterRing(`przycisk ${what}`);
     };
     for (const a of ['pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, press(a)); } catch { /* brak obsługi */ }
-    try { navigator.mediaSession.setActionHandler('play', () => engine?.resume()); } catch { /* brak obsługi */ }
+    try { navigator.mediaSession.setActionHandler('play', () => {}); } catch { /* brak obsługi */ }
   }
+}
+
+// Każde dotknięcie ekranu (gest) włącza budzik, jeśli plan trwa, a dźwięk nie działa
+// albo czeka zmiana dźwięku. Faza „capture”: zanim zadziała przycisk, w który trafiono.
+let needsRestart = false;
+function bindTapToTurnOn() {
+  document.addEventListener('pointerdown', () => {
+    if (!settings.planActive || draft || engine?.ringing) return;
+    if (!alarmActive() || needsRestart) { needsRestart = false; turnOn(); }
+  }, true);
 }
 
 function bindLanguage() {
@@ -629,13 +654,6 @@ function bindLanguage() {
 
 // ---------- start ----------
 function start() {
-  if (settings.armedFor) {
-    // Strona załadowana od nowa przy uzbrojonym budziku = iPad zamknął aplikację; dźwięk przepadł.
-    if (new Date(settings.armedFor) > new Date(Date.now() - 3600_000)) $('lost').hidden = false;
-    log(`start: poprzednie uzbrojenie na ${new Date(settings.armedFor).toLocaleString('pl-PL')} przepadło`);
-    settings.armedFor = null;
-    save();
-  }
   if (!settings.planActive) {
     // Nowy plan zaczyna się jutro, chyba że zapisany szkic ma późniejszą datę.
     const tomorrow = S.addDays(todayIso(), 1);
@@ -648,6 +666,7 @@ function start() {
   bindLanguage();
   bindSetup();
   bindDashboard();
+  bindTapToTurnOn();
   render();
   loadCustom();
   document.addEventListener('visibilitychange', () => {
@@ -657,7 +676,7 @@ function start() {
   let lastBeat = Date.now();
   setInterval(() => {
     const now = Date.now();
-    if (now - lastBeat > 5000 && isArmed()) log(`JS był wstrzymany ${Math.round((now - lastBeat) / 1000)} s`);
+    if (now - lastBeat > 5000 && alarmActive()) log(`JS był wstrzymany ${Math.round((now - lastBeat) / 1000)} s`);
     lastBeat = now;
     tick();
   }, 1000);

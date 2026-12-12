@@ -1,6 +1,6 @@
 # Dawnshift: zasady repozytorium
 
-Dawnshift: budzik na iPada (iPad 7. gen., iPadOS 18) jako strona/PWA na GitHub Pages. Alarm ma grać w słuchawkach Bluetooth, nie z głośnika iPada.
+Dawnshift: budzik na iPada (iPad 7. gen., iPadOS 18) jako strona/PWA na GitHub Pages. Alarm ma zawsze zadzwonić: w słuchawkach Bluetooth, gdy są połączone, inaczej z głośnika iPada.
 
 ## Dual-use
 Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homelab). Skrypty w `tools/` mają działać na obu systemach: bash + narzędzia dostępne w obu (`node`, `ffmpeg`, `python3`), bez flag specyficznych dla GNU albo BSD.
@@ -22,6 +22,7 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
 ## Wygląd
 Czarne tło, monochromatyczne „okna” z prążkowanym paskiem tytułu, cyfry krojem stałej szerokości: minimalistycznie, lekko retro.
 Dwa ekrany: plan (ustawienie i włączenie planu) i dashboard (włączony plan). Nie dodawaj kolorów ani ozdobników bez zgody użytkownika.
+Obsługa ma być prosta (decyzja użytkownika): plan → start → codzienny wpis pobudki → punkty → historia. Uruchomiony plan = włączony budzik; bez osobnych przycisków „uzbrój/wyłącz na noc” i bez edycji dni wstecz.
 
 ## Praca
 - Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):

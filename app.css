@@ -207,3 +207,13 @@ input.time.inline { width: 9ch; font-size: 1.6rem; padding: 2px 0; }
 .brand .lang { margin-left: auto; display: inline-flex; border: var(--line) solid var(--ink); border-radius: 6px; overflow: hidden; }
 .brand .lang button { font: .78rem var(--mono); letter-spacing: .1em; color: var(--ink); background: var(--bg); border: 0; padding: 5px 9px; }
 .brand .lang button.on { background: var(--ink); color: var(--bg); }
+
+/* ---- status budzika i historia ---- */
+.notice.off { border-style: solid; text-align: center; padding: 16px; }
+table.hist { max-width: 560px; }
+table.hist th { font: .7rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 400; text-align: left; padding: 4px 8px; }
+table.hist th:last-child, table.hist td:last-child { text-align: right; }
+table.hist td.pts { white-space: nowrap; }
+table.hist tr.miss td { color: var(--dim); }
+table.hist td.empty { text-align: left; color: var(--dim); font-size: .85rem; }
+table.hist td:first-child { width: auto; white-space: nowrap; }

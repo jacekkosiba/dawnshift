@@ -1,11 +1,11 @@
 // Punkty za pobudki. Czyste funkcje (bez DOM), testowane w tests/score.test.mjs.
 //
 // Zasady:
-// - Każdy dzień planu: wpis realnej godziny pobudki. Odchylenie = spóźnienie względem celu dnia;
+// - Każdy dzień planu: wpis realnej godziny pobudki (tylko dziś: prosta obsługa). Odchylenie = spóźnienie względem celu dnia;
 //   pobudka do EARLY_GRACE min przed celem liczy się jak o czasie (dalej: nadwyżka ponad tę granicę).
 // - Ocena: ≤5 min Idealnie 100, ≤15 Blisko 60, ≤30 Nieźle 30, ≤60 Słabo 10, >60 albo brak wpisu Pudło 0.
 // - Seria idealnych dni: od 3. dnia cała seria ×2, od 5. dnia cała seria ×3 (także wstecz).
-// - 5 pudeł z rzędu zeruje punkty.
+// - Pudło (albo brak wpisu): kara −20 (wynik nie spada poniżej 0). 5 pudeł z rzędu zeruje punkty.
 // - Pierwszy idealny dzień na godzinie docelowej (koniec planu): jednorazowo +300.
 // - Dni bez wpisu liczą się jako pudło dopiero, gdy minęły (dzisiejszy dzień czeka na wpis).
 // - Punkty liczą się od `scoreFrom` (dzień włączenia planu): przesunięcie startu planu wstecz
@@ -17,7 +17,8 @@ import { addDays, daysBetween, planDay } from './schedule.js';
 export const EARLY_GRACE = 15;
 export const RESET_AFTER_MISSES = 5;
 export const GOAL_BONUS = 300;
-export const EDITABLE_DAYS_BACK = 2;
+export const EDITABLE_DAYS_BACK = 0;
+export const MISS_PENALTY = 20;
 
 export const TIERS = [
   { id: 'perfect', name: 'Idealnie', max: 5, points: 100 },
@@ -63,7 +64,7 @@ export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start) {
     const pd = planDay(plan, iso);
     const entry = checkins[iso];
     const target = entry?.target ?? pd.minutes;
-    const day = { iso, index: pd.index, target, wake: entry?.wake ?? null, bonus: 0, reset: false };
+    const day = { iso, index: pd.index, target, wake: entry?.wake ?? null, bonus: 0, penalty: 0, reset: false };
     if (entry) {
       day.deviation = deviation(entry.wake, target);
       day.tier = tierFor(day.deviation);
@@ -90,6 +91,10 @@ export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start) {
     for (let k = days.length - runLen; k < days.length; k++) days[k].multiplier = streakMultiplier(runLen);
 
     const missed = day.tier.id === 'miss' || day.tier.id === 'none';
+    if (missed) {
+      day.penalty = Math.min(MISS_PENALTY, committed);
+      committed -= day.penalty;
+    }
     missRun = missed ? missRun + 1 : 0;
     noMissRun = missed ? 0 : noMissRun + 1;
     bestNoMissRun = Math.max(bestNoMissRun, noMissRun);

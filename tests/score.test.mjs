@@ -28,7 +28,9 @@ test('odchylenie: spóźnienie liczy się w pełni, 15 min wcześniej = o czasie
 test('punkty bazowe bez serii', () => {
   const s = scorePlan(plan, make([10, 20, 45, 90]), today(3));
   assert.deepEqual(s.days.map((d) => d.base), [60, 30, 10, 0]);
-  assert.equal(s.total, 100);
+  assert.equal(s.total, 100 - 20); // pudło: kara −20
+  assert.equal(s.days[3].penalty, 20);
+  assert.equal(scorePlan(plan, make([90]), today(0)).total, 0); // kara nie schodzi poniżej 0
 });
 
 test('mnożnik serii: ×2 od 3. dnia, ×3 od 5. dnia, wstecz', () => {
@@ -42,7 +44,7 @@ test('mnożnik serii: ×2 od 3. dnia, ×3 od 5. dnia, wstecz', () => {
   assert.equal(five.nextMultiplierIn, 0);
   // seria przerwana: jej punkty zostają z mnożnikiem
   const broken = scorePlan(plan, make([0, 0, 0, 10, 0]), today(4));
-  assert.equal(broken.total, 600 + 60 + 100);
+  assert.equal(broken.total, 600 + 60 + 100); // „Blisko” to nie pudło: bez kary
   assert.deepEqual(broken.days.map((d) => d.multiplier), [2, 2, 2, 1, 1]);
 });
 
@@ -53,7 +55,7 @@ test('5 pudeł z rzędu zeruje punkty; brak wpisu w przeszłości = pudło', () 
   assert.equal(s.best, 600);
   assert.equal(s.resets, 1);
   const four = scorePlan(plan, make([0, 90, 90, 90, 90]), today(4));
-  assert.equal(four.total, 100);
+  assert.equal(four.total, 100 - 4 * 20);
   assert.equal(four.missRun, 4);
   // po zerowaniu liczy się od nowa
   const after = scorePlan(plan, make([0, 90, 90, 90, 90, 90, 0]), today(6));
@@ -85,10 +87,10 @@ test('premia za cel i odznaki', () => {
   assert.deepEqual(earned, ['first', 'run3', 'goal']);
 });
 
-test('okno wpisów: dziś i 2 dni wstecz, nie przed startem', () => {
+test('wpis tylko na dziś, nie przed startem', () => {
   assert.equal(canCheckIn(plan, today(5), today(5)), true);
-  assert.equal(canCheckIn(plan, today(3), today(5)), true);
-  assert.equal(canCheckIn(plan, today(2), today(5)), false);
+  assert.equal(canCheckIn(plan, today(4), today(5)), false);
+  assert.equal(canCheckIn(plan, today(3), today(5)), false);
   assert.equal(canCheckIn(plan, today(6), today(5)), false);
   assert.equal(canCheckIn(plan, addDays(plan.start, -1), plan.start), false);
 });
@@ -105,7 +107,7 @@ test('scoreFrom: start przesunięty wstecz nie tworzy pudeł', () => {
   const s = scorePlan(earlier, c, plan.start, plan.start);
   assert.equal(s.days.length, 1);
   assert.equal(s.total, 100);
-  assert.equal(canCheckIn(earlier, addDays(plan.start, -1), plan.start, plan.start), false);
+  assert.equal(canCheckIn(earlier, addDays(plan.start, -1), addDays(plan.start, -1), plan.start), false);
   // start przesunięty później: liczy się od nowego startu
   const later = { ...plan, start: addDays(plan.start, 2) };
   assert.equal(scorePlan(later, make([0, 0, 0]), addDays(plan.start, 2), plan.start).days.length, 1);
