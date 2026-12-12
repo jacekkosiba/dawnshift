@@ -9,9 +9,12 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
 - `index.html`: aplikacja (na razie strona startowa).
 - `test/`: strona testowa sposobów odtwarzania alarmu w tle (`test/lib.js`: czyste funkcje audio).
 - `tests/`: testy jednostkowe (`npm test`, Node 22).
-- `tools/make-hls.sh`: generuje `test/hls/`. `tools/make-icons.py`: ikony.
+- `tools/make-hls.sh`: generuje `test/hls/` (wymaga `ffmpeg`, `ffprobe`). `tools/make-icons.py`: ikony.
 
 ## Praca
-- Bez kroku budowania: pliki statyczne, GitHub Pages z gałęzi `main`.
+- Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):
+  `main` → https://jacekkosiba.github.io/dawnshift/, każda inna gałąź → `.../dawnshift/preview/<gałąź>/` (`/` w nazwie → `-`).
+  Lokalnie: `tools/build-site.sh` składa to samo do `_site/`.
+- Dane w `localStorage` mają klucze z prefiksem ścieżki, żeby podgląd nie mieszał się z wersją główną.
 - Zmiany: gałąź → testy → PR → zielone CI → squash merge.
 - Zachowanie dźwięku w tle sprawdza tylko użytkownik na iPadzie: zmiany w odtwarzaniu alarmu scalaj dopiero po jego „OK”.

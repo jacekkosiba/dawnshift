@@ -27,3 +27,16 @@ test('encodeWav: nagłówek i cisza przed sygnałem', () => {
   for (let i = 3 * 8000; i < 4 * 8000; i++) if (v.getInt16(44 + i * 2, true) !== 0) { nonZero = true; break; }
   assert.ok(nonZero);
 });
+
+test('buildAlarmPlaylist: cisza trafia w opóźnienie, sygnał na końcu', async () => {
+  const { buildAlarmPlaylist } = await import('../test/lib.js');
+  const dur = { silence60: 60.046803, silence1: 1.068118 };
+  const alarm = '#EXTM3U\n#EXTINF:10.0,\nalarm_000.ts\n#EXTINF:5.0,\nalarm_001.ts\n#EXT-X-ENDLIST\n';
+  for (const delay of [0, 59, 120, 3600, 10 * 3600 + 17]) {
+    const { text, seconds } = buildAlarmPlaylist(delay, dur, alarm, 'https://x/hls/');
+    assert.ok(Math.abs(seconds - delay) <= dur.silence1 / 2 + 1e-9, `delay=${delay} seconds=${seconds}`);
+    assert.match(text, /https:\/\/x\/hls\/alarm_000\.ts\n#EXTINF:5\.0,\nhttps:\/\/x\/hls\/alarm_001\.ts\n#EXT-X-ENDLIST\n$/);
+  }
+  const ten = buildAlarmPlaylist(10 * 3600, dur, alarm, 'https://x/hls/').text;
+  assert.ok(ten.length < 200_000, `playlista ${ten.length} B`);
+});
