@@ -1,9 +1,9 @@
-# Budzik
+# Dawnshift
 
-Budzik na iPada działający jako strona internetowa (ikona na ekranie początkowym):
+Budzik na iPada (PWA) działający jako strona internetowa (ikona na ekranie początkowym):
 alarm w słuchawkach Bluetooth, ustawiana głośność i sygnał, stopniowe przesuwanie godziny pobudki.
 
-- Aplikacja: https://jacekkosiba.github.io/budzik/
-- Test dźwięku w tle: https://jacekkosiba.github.io/budzik/test/
+- Aplikacja: https://jacekkosiba.github.io/dawnshift/
+- Test dźwięku w tle: https://jacekkosiba.github.io/dawnshift/test/
 
 Testy: `npm test`.

@@ -2,8 +2,8 @@ import { alarmSamples, encodeWav } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
 const player = $('player');
-const LOG_KEY = 'budzikTest.log';
-const HB_KEY = 'budzikTest.heartbeat';
+const LOG_KEY = 'dawnshiftTest.log';
+const HB_KEY = 'dawnshiftTest.heartbeat';
 const SR = 8000;
 const ALARM_SECONDS = 60;
 
@@ -55,7 +55,7 @@ function wavUrl(silenceSec, withAlarm) {
 
 function mediaSession() {
   if (!('mediaSession' in navigator)) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Budzik', artist: run ? `alarm o ${hhmmss(run.due)}` : '' });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Dawnshift', artist: run ? `alarm o ${hhmmss(run.due)}` : '' });
 }
 
 async function wakeLock() {

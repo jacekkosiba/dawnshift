@@ -1,6 +1,6 @@
 {
-  "name": "Test budzika",
-  "short_name": "Test budzika",
+  "name": "Dawnshift Test",
+  "short_name": "Dawnshift Test",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
