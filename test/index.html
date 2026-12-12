@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Test budzika">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Test budzika</title>
+<style>
+  :root { color-scheme: dark; font-family: -apple-system, system-ui, sans-serif; }
+  body { margin: 0; padding: max(16px, env(safe-area-inset-top)) 16px 32px; background: #0f1420; color: #e8ecf4; max-width: 760px; margin-inline: auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; }
+  .card { background: #1a2233; border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
+  label { display: block; margin: 8px 0; }
+  select, input[type=range] { font-size: 1rem; }
+  input[type=range] { width: 60%; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button { font-size: 1.05rem; padding: 14px 10px; border-radius: 12px; border: 0; background: #2f6fed; color: #fff; }
+  button.sec { background: #39435a; }
+  button.stop { background: #c0392b; }
+  button small { display: block; font-size: .8rem; opacity: .85; margin-top: 4px; }
+  #status { font-size: 1.15rem; font-weight: 600; }
+  #log { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, monospace; max-height: 45vh; overflow: auto; background: #0b0f18; padding: 8px; border-radius: 8px; }
+  ol { padding-left: 20px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>⏰ Test budzika</h1>
+
+<div class="card">
+  <b>Jak testować</b>
+  <ol>
+    <li>Połącz słuchawki Q20i z iPadem.</li>
+    <li>Naciśnij „Dźwięk teraz”. Ustaw suwak głośności i przyciski głośności iPada tak, żeby było dobrze słychać.</li>
+    <li>Ustaw „Alarm za” na 2 minuty i naciśnij jeden ze sposobów 1–4.</li>
+    <li>Od razu zablokuj iPada przyciskiem i poczekaj.</li>
+    <li>Zapisz, czy sygnał zagrał w słuchawkach i czy o czasie. Potem naciśnij „Stop” i przetestuj następny sposób.</li>
+    <li>Na koniec naciśnij „Kopiuj dziennik” i wklej go Stewardowi.</li>
+  </ol>
+</div>
+
+<div class="card">
+  <label>Alarm za:
+    <select id="delay">
+      <option value="1">1 minutę</option>
+      <option value="2" selected>2 minuty</option>
+      <option value="5">5 minut</option>
+      <option value="10">10 minut</option>
+    </select>
+  </label>
+  <label>Głośność sygnału: <input id="vol" type="range" min="0.05" max="1" step="0.05" value="0.6"> <span id="volv"></span></label>
+  <label><input id="wake" type="checkbox"> Nie wygaszaj ekranu (wtedy nie blokuj iPada)</label>
+  <div class="grid">
+    <button id="now" class="sec">Dźwięk teraz<small>sprawdź głośność</small></button>
+    <button id="stop" class="stop">Stop</button>
+    <button data-s="1">1. Plik<small>cisza + sygnał w jednym pliku</small></button>
+    <button data-s="2">2. Zegar<small>cicha pętla, JS włącza sygnał</small></button>
+    <button data-s="3">3. Web Audio<small>sygnał zaplanowany w AudioContext</small></button>
+    <button data-s="4">4. Strumień HLS<small>z serwera, stała głośność</small></button>
+  </div>
+  <p id="status">Gotowe.</p>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <button id="copy" class="sec">Kopiuj dziennik</button>
+    <button id="clear" class="sec">Wyczyść dziennik</button>
+  </div>
+  <p id="log"></p>
+</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>
