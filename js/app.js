@@ -26,6 +26,7 @@ const engines = {}; // jeden obiekt na silnik: słuchacze zdarzeń na <audio> do
 let wakeLock = null;
 let wakeLockPending = false;
 let wakeLockFailedAt = 0; // po odmowie ponawiamy najwyżej co 30 s (albo przy dotknięciu)
+let wakeLockState = ''; // do dziennika tylko zmiany stanu
 let ringStartedAt = 0;
 let editToday = false; // „Zmień” dzisiejszy wpis
 let editDay = null; // dzień, dla którego kliknięto „Zmień” (po północy edycja wygasa)
@@ -170,20 +171,36 @@ function tick() {
   }
   if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) afterRing(`dzwonił ${settings.maxRing} min`);
   renderNight();
-  if (wantWakeLock() && !wakeLock && now - wakeLockFailedAt > 30000) updateWakeLock(); // system mógł zwolnić blokadę
+  // system mógł zwolnić blokadę: poproś ponownie (po odmowie najwyżej co 30 s); po końcu planu zwolnij
+  if ((wantWakeLock() && !wakeLock && now - wakeLockFailedAt > 30000) || (!wantWakeLock() && wakeLock)) updateWakeLock();
 }
 
 // Plan trwa = ekran nie gaśnie (zablokowany iPad przy grającym YouTube usypia stronę i alarm by nie zadzwonił).
 const wantWakeLock = () => settings.planActive && document.visibilityState === 'visible';
+function wakeLockLog(state) {
+  if (state === wakeLockState) return;
+  wakeLockState = state;
+  log(`blokada wygaszania: ${state}`);
+}
 async function updateWakeLock() {
-  if (wantWakeLock() && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
+  if (wantWakeLock() && !wakeLock && !wakeLockPending) {
+    if (!('wakeLock' in navigator)) {
+      if (wakeLockState !== 'brak API') { wakeLockLog('brak API'); showProblem('p_screenLock'); }
+      return;
+    }
+    if (Date.now() - wakeLockFailedAt < 1000) return; // seria dotknięć: jedna prośba
     wakeLockPending = true;
     try {
       const lock = await navigator.wakeLock.request('screen');
-      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      lock.addEventListener('release', () => { if (wakeLock === lock) { wakeLock = null; wakeLockLog('zwolniona'); } });
       wakeLock = lock;
-      log('ekran nie wygaśnie');
-    } catch (e) { wakeLockFailedAt = Date.now(); log(`blokada wygaszania: ${e?.name}`); }
+      if (problem?.key === 'p_screenLock') hideProblem();
+      wakeLockLog('włączona');
+    } catch (e) {
+      wakeLockFailedAt = Date.now();
+      if (!wakeLockState.startsWith('odmowa')) showProblem('p_screenLock');
+      wakeLockLog(`odmowa ${e?.name}`);
+    }
     wakeLockPending = false;
   }
   if (!wantWakeLock() && wakeLock) {
@@ -598,6 +615,7 @@ function bindDashboard() {
     settings.planActive = false;
     editToday = false;
     save();
+    updateWakeLock();
     openSetup({ ...settings.plan, start: S.addDays(todayIso(), 1) });
   });
   $('stopBtn').addEventListener('click', () => afterRing('wyłączony'));

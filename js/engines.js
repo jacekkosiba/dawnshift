@@ -12,9 +12,10 @@
 // Zasada: alarm dzwoni zawsze. iPadOS sam kieruje dźwięk do słuchawek, gdy są połączone, inaczej do głośnika.
 // Rozłączenie słuchawek pauzuje element <audio>, więc od razu wznawiamy odtwarzanie (pójdzie z głośnika).
 //
-// Tryb nocny (test nocny A na iPadzie, 2026-12-13): przez noc sesja „ambient”, więc cisza miesza się z YouTube
+// Tryb nocny (test nocny A na iPadzie, 2026-12-13, silnik loop): przez noc sesja „ambient”, więc cisza miesza się z YouTube
 // i „Dźwiękami w tle”, zamiast je przerywać. O czasie alarmu sesja „playback” i sygnał w słuchawkach.
 // Warunek: Dawnshift na ekranie, iPad niezablokowany (zablokowany iPad przy grającym YouTube usypia stronę).
+// WebAudioEngine zostaje na „playback” (wariant ambient + AudioContext nie był sprawdzony na iPadzie).
 
 import { encodeWavParts } from './wav.js';
 
@@ -189,7 +190,7 @@ export class WebAudioEngine extends Base {
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
     this.cancel();
-    session('ambient');
+    session('playback');
     const ctx = this.ensureContext();
     this.armed = true;
     this.ringing = false;
@@ -246,7 +247,6 @@ export class WebAudioEngine extends Base {
     this.sources = [];
   }
   startRing(now) {
-    session('playback');
     // Decyduje zegar audio: jeśli dzwonienie już trwa, nie ruszaj go (JS mógł po prostu spać).
     const ctx = this.ctx;
     if (ctx.state !== 'running' || ctx.currentTime < this.startWhen - 1) {
@@ -258,7 +258,7 @@ export class WebAudioEngine extends Base {
   next(at) {
     this.ringing = false;
     this.at = at;
-    session('ambient');
+    session('playback');
     this.schedule(at);
   }
   stop() {
