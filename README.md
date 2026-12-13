@@ -2,16 +2,18 @@
 
 Budzik na iPada działający jako strona internetowa (PWA, ikona na ekranie początkowym):
 
-- obsługa: ustawiasz plan → uruchamiasz → codziennie rano wpisujesz, o której wstałeś → zbierasz punkty, serie, odznaki → śledzisz historię;
+- obsługa: ustawiasz plan (z celem snu, domyślnie 8 h) → uruchamiasz → wieczorem „Idę spać” → rano wpisujesz, o której wstałeś → zbierasz punkty, serie, odznaki → śledzisz historię;
 - uruchomiony plan = włączony budzik (bez osobnego „uzbrajania”); po dzwonieniu sam ustawia się na następny dzień;
 - alarm gra w słuchawkach Bluetooth, gdy są połączone, inaczej z głośnika iPada (po rozłączeniu słuchawek dźwięk przechodzi na głośnik);
 - ustawiana głośność, 5 sygnałów albo własny plik, łagodne narastanie, drzemka;
 - **plan pobudki**: np. z 10:00 na 7:00, codziennie o 5 min wcześniej (36 dni); dzienna zmiana i czas dojścia są powiązane;
 - dashboard włączonego planu: najbliższa pobudka, dzień planu, postęp, wykres, kolejne dni.
 
-- **punkty**: rano zapisujesz realną godzinę pobudki; im bliżej celu, tym więcej punktów, serie idealnych dni ×2/×3,
-  dzień bez wpisu −20, 5 pudeł z rzędu zeruje wynik, odznaki; wpis tylko za dziś (zasady w aplikacji i w `js/score.js`);
-- historia dni: cel, realna pobudka, ocena, punkty.
+- **punkty** (proste, sen najważniejszy): pobudka 100/60/30/10/0 według spóźnienia, sen 50/25/0 według celu snu;
+  idealny dzień = pobudka Idealnie + Wyspany, od 5 idealnych dni z rzędu cała seria ×3; bez kar, tylko 5 pudeł z rzędu
+  zeruje wynik; +1000 za dojście do celu; 6 odznak; wpis tylko za dziś (zasady w aplikacji i w `js/score.js`);
+- **sen**: przycisk „Idę spać” zapisuje godzinę snu i włącza ekran nocny; rano podpowiada się w polu przy wpisie pobudki;
+- historia dni: cel, realna pobudka, ocena, sen, punkty.
 
 Język aplikacji: angielski (domyślnie) albo polski, przełącznik EN / PL w nagłówku (`js/i18n.js`).
 
@@ -19,7 +21,7 @@ Wygląd: wczesny Mac OS / HyperCard na czarnym tle: fonty bitmapowe (Jersey 10, 
 pikselowe ikony (`js/icons.js`), karty Dziś / Punkty / Plan / Dźwięk, status budzika w pasku menu.
 
 Zrzuty: [plan](docs/screenshots/plan.png), [dziś](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png),
-[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png).
+[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png), [noc](docs/screenshots/noc.png).
 
 Adresy:
 - aplikacja: https://jacekkosiba.github.io/dawnshift/

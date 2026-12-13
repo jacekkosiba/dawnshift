@@ -11,7 +11,8 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
   - `js/chart.js`: wykres planu (SVG jako tekst).
   - `js/icons.js`: pikselowe ikony (siatki `#`/`.` → SVG).
   - `js/i18n.js`: wszystkie teksty UI (en domyślny, pl); nowy tekst = klucz w obu słownikach (test pilnuje).
-  - `js/score.js`: punkty za pobudki (oceny, serie, zerowanie, odznaki). Zasady punktów zmienia tylko użytkownik.
+  - `js/score.js`: punkty za pobudki i sen (oceny, idealne dni, seria ×3, zerowanie, odznaki). Zasady punktów zmienia tylko użytkownik
+    (obecne: zlecenie użytkownika z 2026-12-13, „prosty, ale satysfakcjonujący system, który nie przysłania kontroli snu”).
   - `js/sounds.js`: syntezowane sygnały, głośność, narastanie (`buildRing`: intro + pętla).
   - `js/engines.js`: wymienne silniki odtwarzania (`loop` = cicha pętla + zegar JS, `webaudio`).
   - `js/store.js`: ustawienia (localStorage), własny dźwięk (IndexedDB), dziennik.
@@ -27,7 +28,7 @@ fonty bitmapowe w `fonts/` (OFL: Jersey 10 jak Chicago, Pixelify Sans jak Geneva
 w `js/icons.js`. Wykresy planu podobają się użytkownikowi: nie zmieniaj ich kształtu.
 Dwa ekrany: plan (ustawienie i włączenie planu) i dashboard z kartami Dziś / Punkty / Plan / Dźwięk (pasek na dole).
 Status budzika zawsze widoczny w pasku menu. Nie dodawaj kolorów ani ozdobników bez zgody użytkownika.
-Obsługa ma być prosta (decyzja użytkownika): plan → start → codzienny wpis pobudki → punkty → historia. Uruchomiony plan = włączony budzik; bez osobnych przycisków „uzbrój/wyłącz na noc” i bez edycji dni wstecz.
+Obsługa ma być prosta (decyzja użytkownika): plan → start → wieczorem „Idę spać” → rano wpis pobudki (i godziny snu) → punkty → historia. Uruchomiony plan = włączony budzik; bez osobnych przycisków „uzbrój/wyłącz na noc” i bez edycji dni wstecz.
 
 ## Praca
 - Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):

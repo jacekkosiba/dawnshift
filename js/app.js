@@ -1,6 +1,6 @@
 import * as S from './schedule.js';
 import { planChartSVG } from './chart.js';
-import { scorePlan, canCheckIn } from './score.js';
+import { scorePlan, canCheckIn, sleepGoalOf, SLEEP_GOAL_MIN, SLEEP_GOAL_MAX, SLEEP_GOAL_STEP, STREAK_LEN, STREAK_MULT, RESET_AFTER_MISSES } from './score.js';
 import { SOUNDS, SAMPLE_RATE, soundCycle, mixdown, normalize, buildRing, renderRing } from './sounds.js';
 import { encodeWav } from './wav.js';
 import { ENGINES } from './engines.js';
@@ -15,6 +15,8 @@ const $ = (id) => document.getElementById(id);
 const CUSTOM_MAX_SECONDS = 300;
 const CUSTOM_MAX_BYTES = 40 * 1024 * 1024;
 const HISTORY_SHORT = 7;
+const BED_PREFILL_MS = 18 * 3600000; // „Idę spać” podpowiada godzinę snu przy wpisie najwyżej 18 h później
+const BED_SHOWN_MS = 12 * 3600000; // „Poszedłeś spać o …” na karcie Dziś
 
 let settings = store.load();
 setLang(settings.lang);
@@ -31,6 +33,7 @@ let ringStartedAt = 0;
 let editToday = false; // „Zmień” dzisiejszy wpis
 let editDay = null; // dzień, dla którego kliknięto „Zmień” (po północy edycja wygasa)
 let wokeTouched = false; // użytkownik ruszył pole godziny: render go już nie nadpisuje
+let bedTouched = false; // to samo dla pola godziny snu
 let needsRestart = false; // zmiana ustawień czeka na ponowne włączenie budzika (następne dotknięcie)
 let problem = null; // { key, params } bieżącego komunikatu (do przetłumaczenia po zmianie języka)
 let problemSeq = 0; // licznik komunikatów: odroczone odświeżenie nie chowa nowego komunikatu
@@ -53,6 +56,9 @@ const longDate = (iso) => S.fromISODate(iso).toLocaleDateString(locale(), { week
 const todayIso = () => S.toISODate(new Date());
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const dur = (m) => t('dur', { m: Math.round(m) });
+const score = (today = todayIso()) => scorePlan(settings.plan, settings.checkins, today, settings.scoreFrom, settings.sleepFrom);
+const recentBed = (ms) => (settings.bedAt && Date.now() - settings.bedAt > 0 && Date.now() - settings.bedAt <= ms ? new Date(settings.bedAt) : null);
 const chartLabels = () => ({ day: (n) => t('chartDay', { n }), daily: t('chartDaily') });
 
 function relDay(d, now = new Date()) {
@@ -289,6 +295,9 @@ function renderSetup() {
   $('setup').querySelector('[data-step="1"]').disabled = fixed || step >= S.maxStep(p) - 1e-9;
   $('setup').querySelector('[data-days="-1"]').disabled = fixed || days <= 1;
   $('setup').querySelector('[data-days="1"]').disabled = fixed || days >= Math.min(S.MAX_DAYS, diff);
+  $('sleepGoal').textContent = dur(sleepGoalOf(p));
+  $('setup').querySelector('[data-sleep="-1"]').disabled = sleepGoalOf(p) <= SLEEP_GOAL_MIN;
+  $('setup').querySelector('[data-sleep="1"]').disabled = sleepGoalOf(p) >= SLEEP_GOAL_MAX;
 
   if (S.crossesMidnight(p)) {
     $('summary').textContent = t('crossesMidnight');
@@ -322,6 +331,11 @@ function nudgeDays(dir) {
   render();
 }
 
+function nudgeSleep(dir) {
+  draft.sleep = Math.min(SLEEP_GOAL_MAX, Math.max(SLEEP_GOAL_MIN, sleepGoalOf(draft) + dir * SLEEP_GOAL_STEP));
+  render();
+}
+
 function savePlan() {
   const wasActive = settings.planActive;
   // Ekran planu mógł być otwarty kilka dni: nowy plan nie startuje w przeszłości.
@@ -329,10 +343,10 @@ function savePlan() {
   draft.step = S.effectiveStep(draft);
   if (wasActive) {
     // Zmiana planu może przesunąć start: zachowaj dotychczasowy rekord.
-    const sc = scorePlan(settings.plan, settings.checkins, todayIso(), settings.scoreFrom);
-    settings.bestEver = Math.max(settings.bestEver || 0, sc.best);
+    settings.bestEver = Math.max(settings.bestEver || 0, score().best);
   } else {
     settings.scoreFrom = draft.start;
+    settings.sleepFrom = draft.start;
     settings.checkins = {};
   }
   settings.plan = { ...draft };
@@ -341,7 +355,7 @@ function savePlan() {
   editToday = false;
   showTab('today');
   save();
-  log(`PLAN ${wasActive ? 'zmieniony' : 'uruchomiony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}`);
+  log(`PLAN ${wasActive ? 'zmieniony' : 'uruchomiony'}: ${settings.plan.from} → ${settings.plan.to}, ${num(settings.plan.step)} min/dzień, start ${settings.plan.start}, sen ${dur(sleepGoalOf(settings.plan))}`);
   if (!engine?.ringing) turnOn(); // przycisk = gest, więc od razu włączamy budzik
   else render();
 }
@@ -387,6 +401,10 @@ function renderDashboard() {
 
   $('nextTime').textContent = hm(next.at);
   $('nextWhen').textContent = `${relDay(next.at, now)}, ${countdown(next.at - now)}`;
+  $('bedtime').textContent = t('bedtime', { t: S.formatHM(S.bedtimeFor(plan, next.iso)) });
+  const bed = recentBed(BED_SHOWN_MS);
+  $('bedSaved').hidden = !bed;
+  if (bed) $('bedSaved').textContent = t('bedSaved', { t: hm(bed) });
   renderStatus();
 
   const d = S.planDay(plan, next.iso);
@@ -428,17 +446,38 @@ function pointsText(x) {
   const parts = [];
   if (x.base) parts.push(`+${x.base}${x.multiplier > 1 ? ` ×${x.multiplier}` : ''}`);
   if (x.bonus) parts.push(`+${x.bonus}`);
-  if (x.penalty) parts.push(`−${x.penalty}`);
   if (x.reset) parts.push(`${icon('arrow')} 0`);
   return parts.join(' ') || '0';
 }
 
+const streakText = (n) => (n >= STREAK_LEN ? `${n} ×${STREAK_MULT}` : `${n}/${STREAK_LEN}`);
+
+// Komórka „Sen” w historii: czas snu i ocena; puste, gdy sen jeszcze się nie liczył.
+function sleepCell(x) {
+  if (!x.sleepTier) return '';
+  const name = esc(t(`sleep_${x.sleepTier.id}`));
+  return x.sleep === null ? `<span class="sub">${name}</span>` : `${esc(dur(x.sleep))}<span class="sub">${name}</span>`;
+}
+
+// Linia dnia: „Wstałeś 7:02 · Idealnie +100 · Sen 7 h 55 min · Wyspany +50 · Seria 3/5” (tylko liczby i słownik).
+function dayLine(x, streak) {
+  const parts = [`${esc(t('entryWake', { t: S.formatHM(x.wake) }))} · ${esc(t(`tier_${x.tier.id}`))} +${x.tier.points}`];
+  if (x.sleepTier) {
+    const name = esc(t(`sleep_${x.sleepTier.id}`));
+    parts.push(x.sleep === null ? name : `${esc(t('entrySleep', { d: dur(x.sleep) }))} · ${name} +${x.sleepTier.points}`);
+  }
+  if (x.ideal) parts.push(esc(t('entryStreak', { s: streakText(streak) })));
+  if (x.bonus) parts.push(`${icon('trophy')} +${x.bonus}`);
+  if (x.reset) parts.push(`${icon('arrow')} 0`);
+  return parts.join(' · ');
+}
+
 function historyRowsHTML(days) {
-  const head = `<tr><th>${esc(t('histDate'))}</th><th>${esc(t('histTarget'))}</th><th>${esc(t('histWoke'))}</th><th></th><th>${esc(t('histPoints'))}</th></tr>`;
+  const head = `<tr><th>${esc(t('histDate'))}</th><th>${esc(t('histTarget'))}</th><th>${esc(t('histWoke'))}</th><th></th><th>${esc(t('histSleep'))}</th><th>${esc(t('histPoints'))}</th></tr>`;
   return head + days.map((x) => {
     const miss = x.tier.id === 'miss' || x.tier.id === 'none';
     return `<tr${miss ? ' class="miss"' : ''}><td>${esc(shortDate(x.iso))}</td><td>${S.formatHM(x.target)}</td>`
-      + `<td>${x.wake === null ? '–' : S.formatHM(x.wake)}</td><td>${esc(t(`tier_${x.tier.id}`))}</td><td class="pts">${pointsText(x)}</td></tr>`;
+      + `<td>${x.wake === null ? '–' : S.formatHM(x.wake)}</td><td>${esc(t(`tier_${x.tier.id}`))}</td><td class="sleep">${sleepCell(x)}</td><td class="pts">${pointsText(x)}</td></tr>`;
   }).join('');
 }
 
@@ -446,7 +485,7 @@ function renderScore(now = new Date()) {
   const plan = settings.plan;
   const today = S.toISODate(now);
   const from = settings.scoreFrom;
-  const sc = scorePlan(plan, settings.checkins, today, from);
+  const sc = score(today);
   const entry = settings.checkins[today];
 
   // Karta poranna: dziś, od 3 h przed celem, dopóki nie ma wpisu (albo „Zmień”).
@@ -460,14 +499,26 @@ function renderScore(now = new Date()) {
     $('checkinCancel').hidden = !editToday;
     // Bieżąca godzina, dopóki użytkownik nie ruszy pola (karta wisi od 3 h przed celem).
     if (!wokeTouched) $('wokeAt').value = toInput(S.formatHM(editToday && entry ? entry.wake : minutesOf(now)));
-  } else wokeTouched = false;
+    // Godzina snu: z „Idę spać” (do 18 h wstecz) albo z poprawianego wpisu; inaczej puste.
+    const sleepCounts = !!settings.sleepFrom && today >= settings.sleepFrom;
+    $('bedBox').hidden = !sleepCounts;
+    $('bedFieldHint').hidden = !sleepCounts;
+    if (!bedTouched) {
+      const bed = editToday && entry ? (Number.isFinite(entry.bed) ? entry.bed : null) : (recentBed(BED_PREFILL_MS) ? minutesOf(recentBed(BED_PREFILL_MS)) : null);
+      $('bedIn').value = bed === null ? '' : toInput(S.formatHM(bed));
+    }
+  } else { wokeTouched = false; bedTouched = false; }
+  if (show) $('bedSaved').hidden = true; // rano godzina snu jest już w polu karty porannej
 
   $('scoreTotal').textContent = String(sc.total);
   $('miniScore').textContent = String(sc.total);
-  $('miniStreak').textContent = sc.streak ? `${sc.streak}${sc.multiplier > 1 ? ` ×${sc.multiplier}` : ''}` : '–';
-  $('scoreStreak').textContent = sc.streak ? t('nDays', { n: sc.streak }) : '–';
-  $('scoreStreakNote').textContent = sc.multiplier > 1 ? t('streakNote', { m: sc.multiplier, n: sc.nextMultiplierIn }) : t('streakNoteBase');
-  $('scoreMiss').textContent = `${sc.missRun}/5`;
+  $('miniStreak').textContent = streakText(sc.streak);
+  // Pudła na mini-oknie dopiero od 3 z rzędu (ostrzeżenie przed zerowaniem).
+  $('miniMissBox').hidden = sc.missRun < 3;
+  $('miniMiss').textContent = `${sc.missRun}/${RESET_AFTER_MISSES}`;
+  $('scoreStreak').textContent = streakText(sc.streak);
+  $('scoreStreakNote').textContent = sc.streak ? t('streakNote', { n: sc.nextMultiplierIn }) : t('streakNoteBase');
+  $('scoreMiss').textContent = `${sc.missRun}/${RESET_AFTER_MISSES}`;
   $('scoreBest').textContent = String(Math.max(sc.best, settings.bestEver || 0));
   $('scoreBestNote').textContent = t(settings.bestEver > sc.best ? 'bestPrev' : 'bestThis');
 
@@ -481,20 +532,21 @@ function renderScore(now = new Date()) {
     const x = byIso[iso];
     const cls = x ? `${x.tier.id}${x.reset ? ' reset' : ''}` : 'future';
     const m = x && x.multiplier > 1 ? `×${x.multiplier}` : '';
-    cells.push(`<div class="day${iso === today ? ' today' : ''}"><span class="m">${m}</span><span class="box ${cls}"></span><span class="d">${S.fromISODate(iso).getDate()}</span></div>`);
+    const moon = x?.sleepTier?.id === 'rested' ? icon('moon') : '';
+    cells.push(`<div class="day${iso === today ? ' today' : ''}"><span class="m">${m}</span><span class="box ${cls}"></span><span class="s">${moon}</span><span class="d">${S.fromISODate(iso).getDate()}</span></div>`);
   }
   $('scoreDays').innerHTML = cells.join('');
 
   const todayDay = byIso[today];
   if (todayDay && todayDay.wake !== null) {
-    // pointsText: tylko liczby i ikona, bez danych użytkownika
-    $('scoreLast').innerHTML = t('todayEntry', { wake: S.formatHM(todayDay.wake), tier: esc(t(`tier_${todayDay.tier.id}`)), pts: pointsText(todayDay) });
+    $('scoreLast').innerHTML = dayLine(todayDay, sc.streak);
     $('changeToday').hidden = editToday;
   } else {
     $('scoreLast').textContent = !sc.days.length ? t('scoreFrom', { date: shortDate(startIso) }) : '';
     $('changeToday').hidden = true;
   }
-  $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${icon(b.id === 'goal' ? 'trophy' : 'star')} ${esc(t(`badge_${b.id}`))}</span>`).join('');
+  const badgeIcon = { run5: 'flame', week: 'star', rested7: 'moon', half: 'chart', goal: 'trophy', keep: 'trophy' };
+  $('badges').innerHTML = sc.badges.map((b) => `<span class="badge${b.earned ? ' on' : ''}">${icon(badgeIcon[b.id] || 'star')} ${esc(t(`badge_${b.id}`))}</span>`).join('');
 
   // Historia: najnowsze dni na górze; krótka lista + wszystkie po rozwinięciu.
   const hist = [...sc.days].reverse();
@@ -503,16 +555,20 @@ function renderScore(now = new Date()) {
   $('historyAllTable').innerHTML = $('historyMore').open ? historyRowsHTML(hist.slice(HISTORY_SHORT)) : '';
 }
 
-function saveCheckin(wake) {
+function saveCheckin(wake, bed = null) {
   const plan = settings.plan;
   const iso = todayIso();
   if (!canCheckIn(plan, iso, iso, settings.scoreFrom) || !Number.isFinite(wake)) return;
-  const target = settings.checkins[iso]?.target ?? S.planDay(plan, iso).minutes;
-  settings.checkins[iso] = { wake, target };
+  const old = settings.checkins[iso];
+  const target = old?.target ?? S.planDay(plan, iso).minutes;
+  const sleepGoal = old?.sleepGoal ?? sleepGoalOf(plan);
+  settings.checkins[iso] = Number.isFinite(bed) ? { wake, target, bed, sleepGoal } : { wake, target, sleepGoal };
+  settings.bedAt = null; // „Idę spać” wykorzystane: następny wpis nie podpowie tej samej godziny
   editToday = false;
   wokeTouched = false;
+  bedTouched = false;
   save();
-  log(`POBUDKA ${iso}: ${S.formatHM(wake)} (cel ${S.formatHM(target)})`);
+  log(`POBUDKA ${iso}: ${S.formatHM(wake)} (cel ${S.formatHM(target)}), sen od ${Number.isFinite(bed) ? S.formatHM(bed) : '–'}`);
   render();
 }
 
@@ -599,6 +655,7 @@ function bindSetup() {
   $('planDetails').addEventListener('toggle', render);
   document.querySelectorAll('[data-step]').forEach((b) => holdRepeat(b, () => nudgeStep(Number(b.dataset.step))));
   document.querySelectorAll('[data-days]').forEach((b) => holdRepeat(b, () => nudgeDays(Number(b.dataset.days))));
+  document.querySelectorAll('[data-sleep]').forEach((b) => holdRepeat(b, () => nudgeSleep(Number(b.dataset.sleep))));
   $('savePlan').addEventListener('click', savePlan);
   $('cancelEdit').addEventListener('click', () => { draft = null; render(); });
 }
@@ -609,8 +666,7 @@ function bindDashboard() {
     if (!confirm(t('confirmEnd'))) return;
     turnOff('koniec planu');
     $('night').hidden = true;
-    const sc = scorePlan(settings.plan, settings.checkins, todayIso(), settings.scoreFrom);
-    settings.bestEver = Math.max(settings.bestEver || 0, sc.best);
+    settings.bestEver = Math.max(settings.bestEver || 0, score().best);
     settings.checkins = {}; // punkty należą do planu; rekord zostaje
     settings.planActive = false;
     editToday = false;
@@ -632,20 +688,32 @@ function bindDashboard() {
 
   $('wokeSave').addEventListener('click', () => {
     if (!$('wokeAt').value) { $('wokeAt').focus(); return; }
-    saveCheckin(S.parseHM(fromInput($('wokeAt').value)));
+    const bed = !$('bedBox').hidden && $('bedIn').value ? S.parseHM(fromInput($('bedIn').value)) : null;
+    saveCheckin(S.parseHM(fromInput($('wokeAt').value)), bed);
   });
-  for (const ev of ['focus', 'input', 'change']) $('wokeAt').addEventListener(ev, () => { wokeTouched = true; });
-  $('checkinCancel').addEventListener('click', () => { editToday = false; wokeTouched = false; render(); });
+  for (const ev of ['focus', 'input', 'change']) {
+    $('wokeAt').addEventListener(ev, () => { wokeTouched = true; });
+    $('bedIn').addEventListener(ev, () => { bedTouched = true; });
+  }
+  $('checkinCancel').addEventListener('click', () => { editToday = false; wokeTouched = false; bedTouched = false; render(); });
   $('changeToday').addEventListener('click', () => {
     editToday = true;
     editDay = todayIso();
     wokeTouched = false;
+    bedTouched = false;
     showTab('today');
     render();
     window.scrollTo(0, 0);
   });
   $('historyMore').addEventListener('toggle', render);
-  $('nightBtn').addEventListener('click', () => showNight(true));
+  // „Idę spać”: zapamiętaj godzinę snu (rano podpowie się przy wpisie) i pokaż ekran nocny.
+  $('nightBtn').addEventListener('click', () => {
+    settings.bedAt = Date.now();
+    save();
+    log(`IDĘ SPAĆ ${hm(new Date())}`);
+    render();
+    showNight(true);
+  });
   $('night').addEventListener('click', () => showNight(false));
 
   $('sound').addEventListener('change', () => { settings.sound = $('sound').value; changed(); });
@@ -752,6 +820,13 @@ function bindLanguage() {
 
 // ---------- start ----------
 function start() {
+  // Sen liczy się od dnia, w którym aplikacja go zna: trwający plan sprzed tej wersji liczy sen od dziś
+  // (albo od jutra, gdy dzisiejsza pobudka jest już zapisana bez godziny snu).
+  if (settings.planActive && !settings.sleepFrom) {
+    settings.sleepFrom = settings.checkins[todayIso()] ? S.addDays(todayIso(), 1) : todayIso();
+    if (settings.sleepFrom < settings.plan.start) settings.sleepFrom = settings.plan.start;
+    save();
+  }
   if (!settings.planActive) {
     // Nowy plan zaczyna się jutro, chyba że zapisany szkic ma późniejszą datę.
     const tomorrow = S.addDays(todayIso(), 1);

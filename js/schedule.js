@@ -85,11 +85,16 @@ export function isValidPlan(plan) {
   try {
     parseHM(plan.from);
     parseHM(plan.to);
-    return /^\d{4}-\d{2}-\d{2}$/.test(plan.start) && Number.isFinite(Number(plan.step)) && Number(plan.step) > 0;
+    return /^\d{4}-\d{2}-\d{2}$/.test(plan.start) && Number.isFinite(Number(plan.step)) && Number(plan.step) > 0
+      && (plan.sleep === undefined || (Number.isFinite(plan.sleep) && plan.sleep >= 60 && plan.sleep <= 1440));
   } catch {
     return false;
   }
 }
+
+// Pora pójścia spać przed pobudką w dniu `iso`: cel snu przed godziną pobudki (minuty, może być ujemna:
+// formatHM zawija przez północ). Brak plan.sleep = 8 h.
+export const bedtimeFor = (plan, iso) => planDay(plan, iso).minutes - (Number.isFinite(plan.sleep) ? plan.sleep : 480);
 
 // Najbliższy alarm po chwili `now`: dziś, jeśli godzina jeszcze nie minęła, inaczej jutro.
 // Przed startem planu nie dzwoni: pierwszy alarm jest w dniu startu.

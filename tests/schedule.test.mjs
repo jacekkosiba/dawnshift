@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseHM, formatHM, addDays, daysBetween, planDays, stepForDays, planDay, planList, planEndDate,
-  nextAlarm, crossesMidnight, SUGGESTED_STEP, minStep, maxStep, isValidPlan, MAX_DAYS,
+  nextAlarm, crossesMidnight, SUGGESTED_STEP, minStep, maxStep, isValidPlan, MAX_DAYS, bedtimeFor,
 } from '../js/schedule.js';
 
 const plan = { from: '10:00', to: '7:00', start: '2026-12-13', step: 5 };
@@ -107,6 +107,13 @@ test('walidacja zapisanego planu', () => {
   assert.equal(isValidPlan({ ...plan, step: NaN }), false);
   assert.equal(isValidPlan({ ...plan, from: 'x' }), false);
   assert.equal(isValidPlan({ ...plan, start: undefined }), false);
+  assert.equal(isValidPlan({ ...plan, sleep: 480 }), true);
+  assert.equal(isValidPlan({ ...plan, sleep: 'x' }), false);
+});
+
+test('pora spać: cel snu przed pobudką, przez północ', () => {
+  assert.equal(formatHM(bedtimeFor(plan, plan.start)), '2:00'); // 10:00 − 8 h
+  assert.equal(formatHM(bedtimeFor({ ...plan, sleep: 450 }, addDays(plan.start, 36))), '23:30'); // 7:00 − 7,5 h
 });
 
 test('nextAlarm: przed startem planu pierwszy alarm w dniu startu', () => {

@@ -2,7 +2,7 @@
 // Klucze mają prefiks ścieżki, żeby podgląd gałęzi (/preview/...) nie mieszał się z wersją główną.
 
 import { toISODate, addDays, SUGGESTED_STEP, isValidPlan } from './schedule.js';
-import { isValidCheckin } from './score.js';
+import { isValidCheckin, DEFAULT_SLEEP_GOAL, SLEEP_GOAL_MIN, SLEEP_GOAL_MAX } from './score.js';
 import { DEFAULT_LANG, LANGS } from './i18n.js';
 
 const PREFIX = `dawnshift:${location.pathname.replace(/[^/]*$/, '')}`;
@@ -10,7 +10,7 @@ const KEY = `${PREFIX}settings`;
 
 export function defaults(now = new Date()) {
   return {
-    plan: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), step: SUGGESTED_STEP },
+    plan: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), step: SUGGESTED_STEP, sleep: DEFAULT_SLEEP_GOAL },
     planActive: false,
     sound: 'chime',
     volume: 0.6,
@@ -19,7 +19,9 @@ export function defaults(now = new Date()) {
     maxRing: 10,
     engine: 'loop',
     snoozeUntil: null, // ms: trwa drzemka (przetrwa przeładowanie strony)
-    checkins: {}, // { 'RRRR-MM-DD': { wake, target } } — realne pobudki w bieżącym planie
+    checkins: {}, // { 'RRRR-MM-DD': { wake, target, bed?, sleepGoal? } } — realne pobudki i sen w bieżącym planie
+    bedAt: null, // ms: ostatnie „Idę spać” (podpowiedź godziny snu przy porannym wpisie)
+    sleepFrom: null, // dzień, od którego liczy się sen (starsze dni: same pobudki)
     bestEver: 0, // rekord punktów z zakończonych planów
     scoreFrom: null, // dzień, od którego liczą się punkty (włączenie planu)
     lang: DEFAULT_LANG,
@@ -32,12 +34,16 @@ export function load() {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
     let plan = { ...d.plan, ...(s.plan || {}) };
     let planActive = s.planActive ?? d.planActive;
+    // Zły cel snu nie psuje planu: wróć do domyślnego.
+    if (!(Number.isFinite(plan.sleep) && plan.sleep >= SLEEP_GOAL_MIN && plan.sleep <= SLEEP_GOAL_MAX)) plan.sleep = DEFAULT_SLEEP_GOAL;
     if (!isValidPlan(plan)) { plan = d.plan; planActive = false; } // uszkodzony zapis: zacznij od nowego planu
     const raw = s.checkins && typeof s.checkins === 'object' ? s.checkins : {};
     const checkins = Object.fromEntries(Object.entries(raw).filter(([k, c]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isValidCheckin(c)));
     const lang = LANGS.includes(s.lang) ? s.lang : DEFAULT_LANG;
     const scoreFrom = typeof s.scoreFrom === 'string' ? s.scoreFrom : plan.start;
-    return { ...d, ...s, plan, planActive, checkins, lang, scoreFrom };
+    const sleepFrom = typeof s.sleepFrom === 'string' ? s.sleepFrom : null;
+    const bedAt = Number.isFinite(s.bedAt) ? s.bedAt : null;
+    return { ...d, ...s, plan, planActive, checkins, lang, scoreFrom, sleepFrom, bedAt };
   } catch {
     return d;
   }

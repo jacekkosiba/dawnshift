@@ -118,7 +118,9 @@ details.fold[open] > summary span::after, details.plain[open] > summary::before 
 .tabbar button svg.px { font-size: 32px; }
 .tabbar button.on { background: var(--ink); color: var(--bg); }
 .mini { cursor: pointer; }
-.mini-row { display: grid; grid-template-columns: auto 1fr 1fr 1fr; align-items: center; gap: 12px; padding: 14px 20px; text-align: center; }
+.mini-row { display: grid; grid-auto-flow: column; grid-template-columns: auto; grid-auto-columns: 1fr; align-items: center; gap: 12px; padding: 14px 20px; text-align: center; }
+.mini-row > [hidden] { display: none; }
+#miniMissBox .num { animation: blink 1s steps(1) 3; }
 .mini-row > i svg.px { font-size: 40px; }
 .mini-row .num { display: block; font-size: 30px; }
 
@@ -247,6 +249,8 @@ pre#log { white-space: pre-wrap; font: 17px/1.25 var(--mono); color: var(--dim);
 .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; margin: 18px 0 6px; }
 .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 16px var(--sys); color: var(--dim); }
 .day .m { height: 1em; color: var(--ink); }
+.day .s { height: 16px; line-height: 0; color: var(--ink); }
+.day .s svg.px { font-size: 16px; }
 .day .box { width: 100%; max-width: 30px; aspect-ratio: 1; border: var(--b) solid var(--ink); display: flex; align-items: center; justify-content: center; image-rendering: pixelated; }
 .day .box.perfect { background: var(--ink); }
 .day .box.close { background: var(--dither50) 0 0 / 4px 4px; }
@@ -280,7 +284,6 @@ table.hist td:first-child { width: auto; white-space: nowrap; }
   .arrow { display: none; }
   .stats, .score { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
   .days { grid-template-columns: repeat(7, 1fr); }
-  .mini-row { grid-template-columns: auto 1fr 1fr; }
   .mini-row > span:last-child { display: none; }
 }
 
@@ -292,3 +295,12 @@ table.hist td:first-child { width: auto; white-space: nowrap; }
 .overlay.night .night-exit { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); font: 18px var(--sys); color: #2e2d2a; }
 #nightBtn { margin: 6px 0 4px; }
 #nightBtn svg.px { vertical-align: -3px; }
+
+/* Sen: pora spać, „Idę spać”, pole godziny snu, kolumna w historii */
+.bedtime { margin: 14px 0 6px; font: 24px/1 var(--sys); }
+.pair.checkin { margin: 14px 0 4px; align-items: start; }
+.pair.checkin .field .caption svg.px, .field .caption svg.px { vertical-align: -3px; margin-right: 6px; }
+.stepper output.dur { font-size: 34px; min-width: 4.6ch; }
+table.hist td.sleep { white-space: nowrap; }
+table.hist .sub { display: block; font: 14px var(--sys); color: var(--dim); }
+.overlay.night .night-hello { margin-top: 14px; font: 22px var(--sys); color: #3a3935; }

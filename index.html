@@ -64,10 +64,22 @@
           </div>
         </div>
 
-        <label class="field start">
-          <span class="caption" data-i18n="start"></span>
-          <input type="date" id="start">
-        </label>
+        <div class="pair">
+          <label class="field">
+            <span class="caption" data-i18n="start"></span>
+            <input type="date" id="start">
+          </label>
+          <span></span>
+          <div class="field">
+            <span class="caption"><i data-icon="moon"></i><span data-i18n="sleepGoal"></span></span>
+            <div class="stepper">
+              <button type="button" data-sleep="-1" aria-label="−">−</button>
+              <output id="sleepGoal" class="dur"></output>
+              <button type="button" data-sleep="1" aria-label="+">+</button>
+            </div>
+            <span class="note" data-i18n="sleepGoalNote"></span>
+          </div>
+        </div>
 
         <svg id="setupChart" class="chart" viewBox="0 0 600 150" aria-hidden="true"></svg>
         <p id="summary" class="summary"></p>
@@ -95,8 +107,19 @@
         <div class="titlebar"><span data-i18n="todaysWake"></span></div>
         <div class="body center">
           <p id="checkinTarget" class="big-text"></p>
+          <div class="pair checkin">
+            <label class="field">
+              <span class="caption"><i data-icon="sun"></i><span data-i18n="wokeField"></span></span>
+              <input type="time" id="wokeAt" class="time inline">
+            </label>
+            <span></span>
+            <label class="field" id="bedBox">
+              <span class="caption"><i data-icon="moon"></i><span data-i18n="bedField"></span></span>
+              <input type="time" id="bedIn" class="time inline">
+            </label>
+          </div>
+          <p class="hint" id="bedFieldHint" data-i18n="bedFieldHint"></p>
           <div class="actions">
-            <input type="time" id="wokeAt" class="time inline" aria-label="time">
             <button id="wokeSave" class="btn primary" type="button" data-i18n="wokeSave"></button>
           </div>
           <button id="checkinCancel" class="btn small ghost" type="button" data-i18n="cancel" hidden></button>
@@ -112,7 +135,9 @@
             <div id="alarmOnBox" hidden>
               <p class="armed"><i data-icon="clock" class="ring-ico"></i> <span data-i18n="alarmOn"></span></p>
               <p class="hint" data-i18n="alarmOnHint"></p>
-              <button type="button" id="nightBtn" class="btn primary"><i data-icon="moon"></i> <span data-i18n="nightMode"></span></button>
+              <p class="bedtime" id="bedtime"></p>
+              <button type="button" id="nightBtn" class="btn primary"><i data-icon="moon"></i> <span data-i18n="goToBed"></span></button>
+              <p class="hint" id="bedSaved" hidden></p>
               <p class="hint" data-i18n="nightTip"></p>
             </div>
             <div id="alarmOffBox" class="notice off" hidden><b data-i18n="alarmOff"></b></div>
@@ -125,6 +150,7 @@
           <i data-icon="trophy"></i>
           <span><span class="caption" data-i18n="score"></span><span class="num" id="miniScore">0</span></span>
           <span><span class="caption" data-i18n="streak"></span><span class="num" id="miniStreak">–</span></span>
+          <span id="miniMissBox" hidden><span class="caption" data-i18n="missesShort"></span><span class="num" id="miniMiss"></span></span>
           <span><span class="caption" data-i18n="day"></span><span class="num" id="miniDay">–</span></span>
         </span>
       </button>
@@ -147,12 +173,19 @@
             <summary data-i18n="rules"></summary>
             <div class="rules">
               <p data-i18n="rulesIntro"></p>
+              <p data-i18n="rulesWake"></p>
               <table class="plan">
                 <tr><td><i data-icon="le"></i> 5 min</td><td data-i18n="tier_perfect"></td><td>100</td></tr>
                 <tr><td><i data-icon="le"></i> 15 min</td><td data-i18n="tier_close"></td><td>60</td></tr>
                 <tr><td><i data-icon="le"></i> 30 min</td><td data-i18n="tier_fair"></td><td>30</td></tr>
                 <tr><td><i data-icon="le"></i> 60 min</td><td data-i18n="tier_poor"></td><td>10</td></tr>
                 <tr><td><i data-icon="gt"></i> 60 min</td><td data-i18n="tier_miss"></td><td>0</td></tr>
+              </table>
+              <p data-i18n="rulesSleep"></p>
+              <table class="plan">
+                <tr><td data-i18n="rulesSleepRested"></td><td data-i18n="sleep_rested"></td><td>50</td></tr>
+                <tr><td data-i18n="rulesSleepAlmost"></td><td data-i18n="sleep_almost"></td><td>25</td></tr>
+                <tr><td data-i18n="rulesSleepShort"></td><td data-i18n="sleep_short"></td><td>0</td></tr>
               </table>
               <p data-i18n="rulesStreak"></p>
               <p data-i18n="rulesReset"></p>
@@ -258,6 +291,7 @@
 <div id="night" class="overlay night" hidden>
   <div class="clock huge" id="nightTime"></div>
   <div id="nightAlarm"></div>
+  <div class="night-hello" data-i18n="nightMode"></div>
   <div class="night-exit" data-i18n="nightExit"></div>
 </div>
 
