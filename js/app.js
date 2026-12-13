@@ -25,6 +25,7 @@ let engineId = null;
 const engines = {}; // jeden obiekt na silnik: słuchacze zdarzeń na <audio> dodawane raz
 let wakeLock = null;
 let wakeLockPending = false;
+let wakeLockFailedAt = 0; // po odmowie ponawiamy najwyżej co 30 s (albo przy dotknięciu)
 let ringStartedAt = 0;
 let editToday = false; // „Zmień” dzisiejszy wpis
 let editDay = null; // dzień, dla którego kliknięto „Zmień” (po północy edycja wygasa)
@@ -164,12 +165,16 @@ function tick() {
     log('DZWONI');
     showRingOverlay();
     showTab('today');
+    $('night').hidden = true;
     $('ringing').hidden = false;
   }
   if (engine?.ringing && now - ringStartedAt > settings.maxRing * 60000) afterRing(`dzwonił ${settings.maxRing} min`);
+  renderNight();
+  if (wantWakeLock() && !wakeLock && now - wakeLockFailedAt > 30000) updateWakeLock(); // system mógł zwolnić blokadę
 }
 
-const wantWakeLock = () => settings.planActive && settings.keepScreen && alarmActive() && document.visibilityState === 'visible';
+// Plan trwa = ekran nie gaśnie (zablokowany iPad przy grającym YouTube usypia stronę i alarm by nie zadzwonił).
+const wantWakeLock = () => settings.planActive && document.visibilityState === 'visible';
 async function updateWakeLock() {
   if (wantWakeLock() && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
     wakeLockPending = true;
@@ -178,7 +183,7 @@ async function updateWakeLock() {
       lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
       wakeLock = lock;
       log('ekran nie wygaśnie');
-    } catch (e) { log(`blokada wygaszania: ${e?.name}`); }
+    } catch (e) { wakeLockFailedAt = Date.now(); log(`blokada wygaszania: ${e?.name}`); }
     wakeLockPending = false;
   }
   if (!wantWakeLock() && wakeLock) {
@@ -336,6 +341,20 @@ function renderStatus() {
   $('statusText').textContent = on ? hm(engine.at || nextAt()) : t('alarmOffShort');
 }
 
+// ---------- ekran nocny ----------
+function renderNight() {
+  if ($('night').hidden) return;
+  $('nightTime').textContent = hm(new Date());
+  const on = alarmActive();
+  $('nightAlarm').textContent = on ? t('nightAlarm', { t: hm(engine.at || nextAt()) }) : t('alarmOffShort');
+  $('nightAlarm').classList.toggle('off', !on);
+}
+function showNight(show) {
+  $('night').hidden = !show;
+  log(show ? 'ekran nocny' : 'ekran nocny: koniec');
+  renderNight();
+}
+
 function showTab(name) {
   tab = name;
   if (name === 'sound' && $('advanced').open) $('log').textContent = store.readLog();
@@ -486,7 +505,6 @@ function fillSoundForm() {
   $('fade').checked = settings.fade;
   $('snooze').value = String(settings.snooze);
   $('maxRing').value = String(settings.maxRing);
-  $('keepScreen').checked = settings.keepScreen;
 }
 
 function fillSounds() {
@@ -573,6 +591,7 @@ function bindDashboard() {
   $('endPlan').addEventListener('click', () => {
     if (!confirm(t('confirmEnd'))) return;
     turnOff('koniec planu');
+    $('night').hidden = true;
     const sc = scorePlan(settings.plan, settings.checkins, todayIso(), settings.scoreFrom);
     settings.bestEver = Math.max(settings.bestEver || 0, sc.best);
     settings.checkins = {}; // punkty należą do planu; rekord zostaje
@@ -608,6 +627,8 @@ function bindDashboard() {
     window.scrollTo(0, 0);
   });
   $('historyMore').addEventListener('toggle', render);
+  $('nightBtn').addEventListener('click', () => showNight(true));
+  $('night').addEventListener('click', () => showNight(false));
 
   $('sound').addEventListener('change', () => { settings.sound = $('sound').value; changed(); });
   $('volume').addEventListener('input', () => { settings.volume = Number($('volume').value); $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`; });
@@ -616,7 +637,6 @@ function bindDashboard() {
   $('snooze').addEventListener('change', () => { settings.snooze = Number($('snooze').value); save(); });
   $('maxRing').addEventListener('change', () => { settings.maxRing = Number($('maxRing').value); changed(); });
   $('engine').addEventListener('change', () => { settings.engine = $('engine').value; changed(); });
-  $('keepScreen').addEventListener('change', () => { settings.keepScreen = $('keepScreen').checked; save(); updateWakeLock(); });
   $('preview').addEventListener('click', preview);
 
   $('customFile').addEventListener('change', async () => {
@@ -677,6 +697,7 @@ function bindDashboard() {
 function bindTapToTurnOn() {
   document.addEventListener('pointerdown', () => {
     if (!settings.planActive || draft) return;
+    if (!wakeLock) updateWakeLock(); // w geście: blokada wygaszania ekranu
     if (engine?.ringing) { if (!alarmActive()) engine.resumeAudio(); return; }
     if (alarmActive() && !needsRestart) return;
     const seq = problemSeq;

@@ -283,3 +283,12 @@ table.hist td:first-child { width: auto; white-space: nowrap; }
   .mini-row { grid-template-columns: auto 1fr 1fr; }
   .mini-row > span:last-child { display: none; }
 }
+
+/* ---- ekran nocny: jak najmniej światła ---- */
+.overlay.night { z-index: 9; color: #4a4944; cursor: pointer; }
+.overlay.night .clock { color: #5a5953; }
+.overlay.night #nightAlarm { font: 28px var(--sys); }
+.overlay.night #nightAlarm.off { color: var(--bg); background: #5a5953; padding: 4px 10px; animation: blink 1s steps(1) infinite; }
+.overlay.night .night-exit { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); font: 18px var(--sys); color: #2e2d2a; }
+#nightBtn { margin: 6px 0 4px; }
+#nightBtn svg.px { vertical-align: -3px; }

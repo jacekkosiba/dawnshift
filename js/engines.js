@@ -12,7 +12,9 @@
 // Zasada: alarm dzwoni zawsze. iPadOS sam kieruje dźwięk do słuchawek, gdy są połączone, inaczej do głośnika.
 // Rozłączenie słuchawek pauzuje element <audio>, więc od razu wznawiamy odtwarzanie (pójdzie z głośnika).
 //
-// Który silnik działa przy zablokowanym iPadzie, rozstrzyga strona test/ (sposób 2 = loop, 3 = webaudio).
+// Tryb nocny (test nocny A na iPadzie, 2026-12-13): przez noc sesja „ambient”, więc cisza miesza się z YouTube
+// i „Dźwiękami w tle”, zamiast je przerywać. O czasie alarmu sesja „playback” i sygnał w słuchawkach.
+// Warunek: Dawnshift na ekranie, iPad niezablokowany (zablokowany iPad przy grającym YouTube usypia stronę).
 
 import { encodeWavParts } from './wav.js';
 
@@ -20,8 +22,9 @@ const SILENT_SR = 8000;
 const MAX_WAV_SECONDS = 600; // dzwonienie w jednym pliku (w pętli); 10 min ≈ 26 MB przy 22050 Hz
 const MAX_LATE_MS = 60 * 60000; // silnik zależny od JS: alarm spóźniony o godzinę uznajemy za przepadły
 
-function playbackSession() {
-  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+// 'ambient': czekanie (miesza się z innymi aplikacjami), 'playback': dzwonienie
+function session(type) {
+  if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type;
 }
 const hm = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -92,7 +95,7 @@ export class LoopEngine extends Base {
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
     this.release();
-    playbackSession();
+    session('ambient');
     this.armed = true;
     this.ringing = false;
     this.at = at;
@@ -106,12 +109,13 @@ export class LoopEngine extends Base {
     this.ringUrl = this.url(parts, ring.sr);
   }
   isActive() { return this.armed && !this.audio.paused; }
-  startRing() { this.play(this.ringUrl, 'dzwonienie'); }
+  startRing() { session('playback'); this.play(this.ringUrl, 'dzwonienie'); }
   // W geście albo przyciskiem play: wznów dźwięk, który zatrzymał system (także w czasie dzwonienia).
   resumeAudio() {
     if (!this.armed || !this.audio.paused) return;
     this.resumes = [];
     const want = this.ringing ? this.ringUrl : this.silentUrl;
+    session(this.ringing ? 'playback' : 'ambient');
     if (this.audio.src !== want) { this.play(want, 'wznowienie'); return; }
     // To samo źródło: wznów od miejsca przerwania (dzwonienie bez ponownego cichego wejścia).
     this.audio.play().then(() => { this.event('wznowione'); this.changed(); }, (e) => { if (e.name !== 'AbortError') { this.problem('p_alarmOff'); this.changed(); } });
@@ -132,6 +136,7 @@ export class LoopEngine extends Base {
   next(at) {
     this.ringing = false;
     this.at = at;
+    session('ambient');
     this.play(this.silentUrl, 'cisza do następnego alarmu');
   }
   release() {
@@ -184,7 +189,7 @@ export class WebAudioEngine extends Base {
   }
   arm(at, ring, { maxRingMin = 10 } = {}) {
     this.cancel();
-    playbackSession();
+    session('ambient');
     const ctx = this.ensureContext();
     this.armed = true;
     this.ringing = false;
@@ -241,6 +246,7 @@ export class WebAudioEngine extends Base {
     this.sources = [];
   }
   startRing(now) {
+    session('playback');
     // Decyduje zegar audio: jeśli dzwonienie już trwa, nie ruszaj go (JS mógł po prostu spać).
     const ctx = this.ctx;
     if (ctx.state !== 'running' || ctx.currentTime < this.startWhen - 1) {
@@ -252,6 +258,7 @@ export class WebAudioEngine extends Base {
   next(at) {
     this.ringing = false;
     this.at = at;
+    session('ambient');
     this.schedule(at);
   }
   stop() {

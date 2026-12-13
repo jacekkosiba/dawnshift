@@ -27,7 +27,9 @@ Adresy:
 - podgląd gałęzi: https://jacekkosiba.github.io/dawnshift/preview/<gałąź>/
 
 Ograniczenie iPadOS: strona nie może sama się obudzić, więc przez noc musi być otwarta i grać cichy dźwięk.
-Nie zamykaj jej gestem w górę. Ekran można zablokować, jeśli test (`test/`) to potwierdzi.
+Użytkownik w nocy słucha YouTube i „Dźwięków w tle”. Przy zablokowanym iPadzie YouTube przejmuje dźwięk i iPad usypia stronę
+(test nocny A–D, 2026-12-13), dlatego **na noc ekran zostaje włączony** (Wake Lock, przycisk „Dobranoc”, najlepiej z „Dostępem z przewodnikiem”).
+Cisza gra w sesji „ambient” (miesza się z YouTube), dzwonienie w sesji „playback” (słuchawki, bez nich głośnik).
 Gdy iPadOS zatrzyma dźwięk (np. po ponownym otwarciu), aplikacja pokazuje „Budzik wyłączony”: wystarczy dotknąć ekranu.
 
 Testy: `npm test`.

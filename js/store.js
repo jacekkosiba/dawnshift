@@ -18,7 +18,6 @@ export function defaults(now = new Date()) {
     snooze: 9,
     maxRing: 10,
     engine: 'loop',
-    keepScreen: false,
     snoozeUntil: null, // ms: trwa drzemka (przetrwa przeładowanie strony)
     checkins: {}, // { 'RRRR-MM-DD': { wake, target } } — realne pobudki w bieżącym planie
     bestEver: 0, // rekord punktów z zakończonych planów

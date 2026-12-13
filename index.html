@@ -112,6 +112,8 @@
             <div id="alarmOnBox" hidden>
               <p class="armed"><i data-icon="clock" class="ring-ico"></i> <span data-i18n="alarmOn"></span></p>
               <p class="hint" data-i18n="alarmOnHint"></p>
+              <button type="button" id="nightBtn" class="btn primary"><i data-icon="moon"></i> <span data-i18n="nightMode"></span></button>
+              <p class="hint" data-i18n="nightTip"></p>
             </div>
             <div id="alarmOffBox" class="notice off" hidden><b data-i18n="alarmOff"></b></div>
           </div>
@@ -233,8 +235,6 @@
         <summary class="titlebar"><span data-i18n="advanced"></span></summary>
         <div class="body">
           <div class="row"><span class="caption" data-i18n="playback"></span><select id="engine"></select></div>
-          <label class="row check"><input type="checkbox" id="keepScreen"> <span data-i18n="keepScreen"></span></label>
-          <p class="hint" data-i18n="keepScreenHint"></p>
           <div class="actions">
             <button id="logCopy" class="btn small" type="button" data-i18n="copyLog"></button>
             <button id="logClear" class="btn small" type="button" data-i18n="clearLog"></button>
@@ -253,6 +253,13 @@
     </nav>
   </section>
 </main>
+
+<!-- Ekran nocny: ciemny zegar na całą noc (ekran musi zostać włączony). -->
+<div id="night" class="overlay night" hidden>
+  <div class="clock huge" id="nightTime"></div>
+  <div id="nightAlarm"></div>
+  <div class="night-exit" data-i18n="nightExit"></div>
+</div>
 
 <div id="ringing" class="overlay" hidden>
   <i data-icon="clock" class="ring-big"></i>
