@@ -15,10 +15,8 @@ export function defaults(now = new Date()) {
     sound: 'chime',
     volume: 0.6,
     fade: true,
-    snooze: 9,
     maxRing: 10,
     engine: 'loop',
-    snoozeUntil: null, // ms: trwa drzemka (przetrwa przeładowanie strony)
     checkins: {}, // { 'RRRR-MM-DD': { wake, target, bed?, sleepGoal? } } — realne pobudki i sen w bieżącym planie
     bedAt: null, // ms: ostatnie „Idę spać” (podpowiedź godziny snu przy porannym wpisie)
     sleepFrom: null, // dzień, od którego liczy się sen (starsze dni: same pobudki)
@@ -43,6 +41,8 @@ export function load() {
     const scoreFrom = typeof s.scoreFrom === 'string' ? s.scoreFrom : plan.start;
     const sleepFrom = typeof s.sleepFrom === 'string' ? s.sleepFrom : null;
     const bedAt = Number.isFinite(s.bedAt) ? s.bedAt : null;
+    delete s.snooze; // drzemka usunięta (decyzja użytkownika): stare zapisy bez znaczenia
+    delete s.snoozeUntil;
     return { ...d, ...s, plan, planActive, checkins, lang, scoreFrom, sleepFrom, bedAt };
   } catch {
     return d;

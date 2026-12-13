@@ -3,7 +3,7 @@
 //   resumeAudio() — wznów dźwięk zatrzymany przez system (gest albo przycisk play)
 //   preview(samples, sr, seconds) → true, jeśli odsłuch poszedł przez silnik (budzik włączony)
 //       (iOS wymaga gestu do startu dźwięku)
-//   next(at: Date)  — po dzwonieniu/drzemce: cisza do następnego alarmu, bez gestu (dźwięk już gra)
+//   next(at: Date)  — po dzwonieniu: cisza do następnego alarmu, bez gestu (dźwięk już gra)
 //   tick(now) → null | 'ring' (właśnie zaczęło dzwonić) | 'missed' (JS spał za długo)
 //   isActive() → czy dźwięk naprawdę działa (do statusu „budzik włączony”)
 //   stop()  — całkowite wyłączenie (koniec planu)

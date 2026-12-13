@@ -105,13 +105,8 @@ function currentCycle() {
   return soundCycle(settings.sound === 'custom' ? 'chime' : settings.sound);
 }
 
-// Drzemka (settings.snoozeUntil) przetrwa przeładowanie i ponowne włączenie budzika.
-const nextAt = () => (settings.snoozeUntil > Date.now() ? new Date(settings.snoozeUntil) : S.nextAlarm(settings.plan).at);
-function setSnooze(ms) {
-  if ((settings.snoozeUntil ?? null) === ms) return;
-  settings.snoozeUntil = ms;
-  save();
-}
+// Bez drzemki (decyzja użytkownika): następny alarm zawsze z planu.
+const nextAt = () => S.nextAlarm(settings.plan).at;
 
 function setMediaSession(at) {
   if ('mediaSession' in navigator && at) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Dawnshift', artist: t('mediaArtist', { t: hm(at) }) });
@@ -135,7 +130,6 @@ function turnOff(reason) {
   engine?.stop();
   $('ringing').hidden = true;
   ringStartedAt = 0;
-  setSnooze(null);
   log(`BUDZIK WYŁĄCZONY (${reason})`);
   updateWakeLock();
   render();
@@ -146,7 +140,6 @@ function afterRing(reason) {
   $('ringing').hidden = true;
   showTab('today'); // rano: karta z wpisem pobudki
   ringStartedAt = 0;
-  setSnooze(null);
   const at = S.nextAlarm(settings.plan).at;
   engine?.next(at);
   log(`KONIEC DZWONIENIA (${reason}), następny alarm ${at.toLocaleString('pl-PL')}`);
@@ -168,7 +161,22 @@ function showRingOverlay() {
   const d = S.planDay(settings.plan, todayIso());
   $('ringTime').textContent = hm(new Date());
   $('ringDay').textContent = d.days ? (d.done ? cap(t('goalReached')) : d.index === 0 ? t('dayStart') : t('ringDay', { i: d.index, n: d.days })) : '';
-  $('snoozeBtn').textContent = t('snoozeN', { n: settings.snooze });
+  askUp(false);
+}
+
+// Wyłączenie w dwóch krokach: „Wstaję!” → „Tak, na pewno wstałem!” (przycisk w innym miejscu, aktywny po 1 s,
+// żeby zaspane podwójne dotknięcie nie wyłączyło budzika). Bez potwierdzenia przez 30 s wraca do pierwszego kroku.
+let upTimers = [];
+function askUp(ask) {
+  upTimers.forEach(clearTimeout);
+  upTimers = [];
+  $('upBtn').hidden = ask;
+  $('confirmBox').hidden = !ask;
+  $('confirmUpBtn').disabled = ask;
+  if (ask) {
+    upTimers.push(setTimeout(() => { $('confirmUpBtn').disabled = false; }, 1000));
+    upTimers.push(setTimeout(() => askUp(false), 30000));
+  }
 }
 
 function tick() {
@@ -177,7 +185,6 @@ function tick() {
   if (r === 'missed') { afterRing('alarm przepadł: JS spał'); return; }
   if (r === 'ring') {
     ringStartedAt = now;
-    setSnooze(null);
     log('DZWONI');
     showRingOverlay();
     showTab('today');
@@ -587,7 +594,6 @@ function saveCheckin(wake, bed = null) {
 function fillSoundForm() {
   $('volume').value = settings.volume;
   $('fade').checked = settings.fade;
-  $('snooze').value = String(settings.snooze);
   $('maxRing').value = String(settings.maxRing);
 }
 
@@ -685,17 +691,8 @@ function bindDashboard() {
     updateWakeLock();
     openSetup({ ...settings.plan, start: S.addDays(todayIso(), 1) });
   });
-  $('stopBtn').addEventListener('click', () => afterRing('wyłączony'));
-  $('snoozeBtn').addEventListener('click', () => {
-    const at = new Date(Date.now() + settings.snooze * 60000);
-    $('ringing').hidden = true;
-    ringStartedAt = 0;
-    engine.next(at);
-    setSnooze(at.getTime());
-    log(`DRZEMKA do ${hm(at)}`);
-    setMediaSession(at);
-    render();
-  });
+  $('upBtn').addEventListener('click', () => { log('„Wstaję!”'); askUp(true); });
+  $('confirmUpBtn').addEventListener('click', () => { askUp(false); afterRing('wstałem, potwierdzone'); });
 
   $('wokeSave').addEventListener('click', () => {
     if (!$('wokeAt').value) { $('wokeAt').focus(); return; }
@@ -737,7 +734,6 @@ function bindDashboard() {
   $('volume').addEventListener('input', () => { settings.volume = Number($('volume').value); $('volumeVal').textContent = `${Math.round(settings.volume * 100)}%`; });
   $('volume').addEventListener('change', changed);
   $('fade').addEventListener('change', () => { settings.fade = $('fade').checked; changed(); });
-  $('snooze').addEventListener('change', () => { settings.snooze = Number($('snooze').value); save(); });
   $('maxRing').addEventListener('change', () => { settings.maxRing = Number($('maxRing').value); changed(); });
   $('engine').addEventListener('change', () => { settings.engine = $('engine').value; changed(); });
   $('preview').addEventListener('click', preview);
@@ -782,12 +778,12 @@ function bindDashboard() {
   });
   $('logClear').addEventListener('click', () => { store.clearLog(); $('log').textContent = ''; });
 
-  // Przyciski na słuchawkach / ekranie blokady: w czasie dzwonienia wyłączają alarm,
-  // poza tym są ignorowane (przypadkowe wciśnięcie nie wyłączy budzika).
+  // Przyciski na słuchawkach / ekranie blokady nie wyłączają budzika: tylko „Wstaję!” + potwierdzenie na ekranie.
+  // W czasie dzwonienia pauza z przycisku wznawia dźwięk.
   if ('mediaSession' in navigator) {
     const press = (what) => () => {
-      log(`przycisk: ${what}`);
-      if (engine?.ringing) afterRing(`przycisk ${what}`);
+      log(`przycisk: ${what} (ignorowany)`);
+      if (engine?.ringing && !alarmActive()) engine.resumeAudio();
     };
     for (const a of ['pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, press(a)); } catch { /* brak obsługi */ }
     try { navigator.mediaSession.setActionHandler('play', () => { log('przycisk: play'); engine?.resumeAudio(); }); } catch { /* brak obsługi */ }

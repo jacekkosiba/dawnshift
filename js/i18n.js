@@ -147,7 +147,6 @@ const en = {
   volume: 'Volume',
   volumeHint: "This is a share of the iPad's volume: keep the iPad volume buttons at a steady level and set the alarm volume here.",
   fade: 'Gentle 30 s fade-in',
-  snooze: 'Snooze',
   maxRing: 'Ring at most',
   sound_chime: 'Chimes',
   sound_gentle: 'Gentle melody',
@@ -167,8 +166,9 @@ const en = {
   // dzwonienie
   goodMorning: 'Good morning',
   ringDay: 'Day {i} of {n}',
-  snoozeN: 'Snooze {n} min',
-  stop: 'Turn off',
+  getUp: "I'm up!",
+  sureUp: 'Are you really up?',
+  confirmUp: "Yes, I'm really up!",
 
   // problemy
   p_cantPlay: "Can't play sound ({err}).",
@@ -317,7 +317,6 @@ const pl = {
   volume: 'Głośność',
   volumeHint: 'To część głośności iPada: ustaw przyciski głośności iPada na stałym poziomie, a tu dobierz głośność alarmu.',
   fade: 'Łagodne narastanie przez 30 s',
-  snooze: 'Drzemka',
   maxRing: 'Dzwoń najwyżej',
   sound_chime: 'Dzwonki',
   sound_gentle: 'Łagodna melodia',
@@ -335,8 +334,9 @@ const pl = {
 
   goodMorning: 'Dzień dobry',
   ringDay: 'Dzień {i} z {n}',
-  snoozeN: 'Drzemka {n} min',
-  stop: 'Wyłącz',
+  getUp: 'Wstaję!',
+  sureUp: 'Na pewno wstałeś?',
+  confirmUp: 'Tak, na pewno wstałem!',
 
   p_cantPlay: 'Nie można odtworzyć dźwięku ({err}).',
   p_error: 'Błąd odtwarzania ({err}).',

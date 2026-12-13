@@ -256,8 +256,6 @@
           <p class="hint" data-i18n="volumeHint"></p>
           <label class="row check"><input type="checkbox" id="fade"> <span data-i18n="fade"></span></label>
           <div class="row">
-            <span class="caption" data-i18n="snooze"></span>
-            <select id="snooze"><option value="5">5 min</option><option value="9">9 min</option><option value="10">10 min</option><option value="15">15 min</option></select>
             <span class="caption" data-i18n="maxRing"></span>
             <select id="maxRing"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select>
           </div>
@@ -301,8 +299,11 @@
   <div class="hello" data-i18n="goodMorning"></div>
   <div class="muted" id="ringDay"></div>
   <div class="actions">
-    <button id="snoozeBtn" class="btn"></button>
-    <button id="stopBtn" class="btn primary" data-i18n="stop"></button>
+    <button id="upBtn" class="btn primary" data-i18n="getUp"></button>
+  </div>
+  <div id="confirmBox" class="confirm-up" hidden>
+    <p class="ask" data-i18n="sureUp"></p>
+    <button id="confirmUpBtn" class="btn primary" data-i18n="confirmUp"></button>
   </div>
 </div>
 

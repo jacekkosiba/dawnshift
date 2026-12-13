@@ -29,6 +29,7 @@ w `js/icons.js`. Wykresy planu podobają się użytkownikowi: nie zmieniaj ich k
 Dwa ekrany: plan (ustawienie i włączenie planu) i dashboard z kartami Dziś / Punkty / Plan / Dźwięk (pasek na dole).
 Status budzika zawsze widoczny w pasku menu. Nie dodawaj kolorów ani ozdobników bez zgody użytkownika.
 Obsługa ma być prosta (decyzja użytkownika): plan → start → wieczorem „Idę spać” → rano wpis pobudki (i godziny snu) → punkty → historia. Uruchomiony plan = włączony budzik; bez osobnych przycisków „uzbrój/wyłącz na noc” i bez edycji dni wstecz.
+Bez drzemki. Alarm wyłącza się tylko w dwóch krokach na ekranie: „Wstaję!” → „Tak, na pewno wstałem!” (decyzja użytkownika 2026-12-13); przyciski słuchawek go nie wyłączają.
 
 ## Praca
 - Bez kroku budowania: pliki statyczne. GitHub Pages wdraża workflow `pages.yml` (źródło Pages: „GitHub Actions”):

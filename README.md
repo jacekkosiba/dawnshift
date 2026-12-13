@@ -5,7 +5,8 @@ Budzik na iPada działający jako strona internetowa (PWA, ikona na ekranie pocz
 - obsługa: ustawiasz plan (z celem snu, domyślnie 8 h) → uruchamiasz → wieczorem „Idę spać” → rano wpisujesz, o której wstałeś → zbierasz punkty, serie, odznaki → śledzisz historię;
 - uruchomiony plan = włączony budzik (bez osobnego „uzbrajania”); po dzwonieniu sam ustawia się na następny dzień;
 - alarm gra w słuchawkach Bluetooth, gdy są połączone, inaczej z głośnika iPada (po rozłączeniu słuchawek dźwięk przechodzi na głośnik);
-- ustawiana głośność, 5 sygnałów albo własny plik, łagodne narastanie, drzemka;
+- ustawiana głośność, 5 sygnałów albo własny plik, łagodne narastanie, bez drzemki;
+- wyłączenie alarmu w dwóch krokach: „Wstaję!” → „Tak, na pewno wstałem!” (przyciski na słuchawkach go nie wyłączają);
 - **plan pobudki**: np. z 10:00 na 7:00, codziennie o 5 min wcześniej (36 dni); dzienna zmiana i czas dojścia są powiązane;
 - dashboard włączonego planu: najbliższa pobudka, dzień planu, postęp, wykres, kolejne dni.
 
@@ -21,7 +22,7 @@ Wygląd: wczesny Mac OS / HyperCard na czarnym tle: fonty bitmapowe (Jersey 10, 
 pikselowe ikony (`js/icons.js`), karty Dziś / Punkty / Plan / Dźwięk, status budzika w pasku menu.
 
 Zrzuty: [plan](docs/screenshots/plan.png), [dziś](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png),
-[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png), [noc](docs/screenshots/noc.png).
+[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png) ([potwierdzenie](docs/screenshots/dzwonienie-potwierdzenie.png)), [noc](docs/screenshots/noc.png).
 
 Adresy:
 - aplikacja: https://jacekkosiba.github.io/dawnshift/

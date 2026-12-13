@@ -239,6 +239,9 @@ pre#log { white-space: pre-wrap; font: 17px/1.25 var(--mono); color: var(--dim);
 .overlay .muted { font-size: 20px; }
 .overlay .actions .btn { min-width: 190px; padding: 14px 26px; font-size: 32px; }
 .overlay .actions .btn.primary { padding: 8px 26px; }
+.confirm-up { margin-top: 90px; text-align: center; }
+.confirm-up .ask { font: 28px var(--sys); margin: 0 0 18px; }
+.confirm-up .btn { padding: 10px 26px; font-size: 30px; }
 
 /* ---- punkty ---- */
 .score { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; align-items: end; text-align: center; gap: 8px; padding-bottom: 14px; border-bottom: var(--b) dotted var(--faint); }
