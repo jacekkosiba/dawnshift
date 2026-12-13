@@ -15,7 +15,8 @@ const $ = (id) => document.getElementById(id);
 const CUSTOM_MAX_SECONDS = 300;
 const CUSTOM_MAX_BYTES = 40 * 1024 * 1024;
 const HISTORY_SHORT = 7;
-const BED_PREFILL_MS = 18 * 3600000; // „Idę spać” podpowiada godzinę snu przy wpisie najwyżej 18 h później
+const BED_PREFILL_MS = 18 * 3600000; // „Idę spać” podpowiada godzinę snu, gdy było najwyżej 18 h przed celem dnia
+const BED_KEEP_MS = 6 * 3600000; // ponowne „Idę spać” w ciągu 6 h (np. wyjście z ekranu nocnego w nocy) nie nadpisuje godziny
 const BED_SHOWN_MS = 12 * 3600000; // „Poszedłeś spać o …” na karcie Dziś
 
 let settings = store.load();
@@ -59,6 +60,14 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const dur = (m) => t('dur', { m: Math.round(m) });
 const score = (today = todayIso()) => scorePlan(settings.plan, settings.checkins, today, settings.scoreFrom, settings.sleepFrom);
 const recentBed = (ms) => (settings.bedAt && Date.now() - settings.bedAt > 0 && Date.now() - settings.bedAt <= ms ? new Date(settings.bedAt) : null);
+// „Idę spać” z nocy przed dzisiejszą pobudką: przed celem dnia i najwyżej 18 h przed nim (nie dzisiejszy wieczór).
+function bedForMorning(targetMin, now = new Date()) {
+  if (!settings.bedAt) return null;
+  const target = new Date(now);
+  target.setHours(Math.floor(targetMin / 60), targetMin % 60, 0, 0);
+  const before = target - settings.bedAt;
+  return before > 0 && before <= BED_PREFILL_MS ? new Date(settings.bedAt) : null;
+}
 const chartLabels = () => ({ day: (n) => t('chartDay', { n }), daily: t('chartDaily') });
 
 function relDay(d, now = new Date()) {
@@ -504,11 +513,13 @@ function renderScore(now = new Date()) {
     $('bedBox').hidden = !sleepCounts;
     $('bedFieldHint').hidden = !sleepCounts;
     if (!bedTouched) {
-      const bed = editToday && entry ? (Number.isFinite(entry.bed) ? entry.bed : null) : (recentBed(BED_PREFILL_MS) ? minutesOf(recentBed(BED_PREFILL_MS)) : null);
+      const fromBtn = bedForMorning(target, now);
+      const bed = editToday && entry ? (Number.isFinite(entry.bed) ? entry.bed : null) : (fromBtn ? minutesOf(fromBtn) : null);
       $('bedIn').value = bed === null ? '' : toInput(S.formatHM(bed));
     }
   } else { wokeTouched = false; bedTouched = false; }
-  if (show) $('bedSaved').hidden = true; // rano godzina snu jest już w polu karty porannej
+  // rano godzina snu jest już w polu karty porannej, a wieczorna „pora spać” jeszcze nie ma sensu
+  if (show) { $('bedSaved').hidden = true; $('bedtime').hidden = true; } else $('bedtime').hidden = false;
 
   $('scoreTotal').textContent = String(sc.total);
   $('miniScore').textContent = String(sc.total);
@@ -563,7 +574,7 @@ function saveCheckin(wake, bed = null) {
   const target = old?.target ?? S.planDay(plan, iso).minutes;
   const sleepGoal = old?.sleepGoal ?? sleepGoalOf(plan);
   settings.checkins[iso] = Number.isFinite(bed) ? { wake, target, bed, sleepGoal } : { wake, target, sleepGoal };
-  settings.bedAt = null; // „Idę spać” wykorzystane: następny wpis nie podpowie tej samej godziny
+  if (bedForMorning(target)) settings.bedAt = null; // „Idę spać” z tej nocy wykorzystane; wieczorne zostaje na jutro
   editToday = false;
   wokeTouched = false;
   bedTouched = false;
@@ -708,9 +719,15 @@ function bindDashboard() {
   $('historyMore').addEventListener('toggle', render);
   // „Idę spać”: zapamiętaj godzinę snu (rano podpowie się przy wpisie) i pokaż ekran nocny.
   $('nightBtn').addEventListener('click', () => {
-    settings.bedAt = Date.now();
-    save();
-    log(`IDĘ SPAĆ ${hm(new Date())}`);
+    // Nie nadpisuj: świeżego „Idę spać” (powrót na ekran nocny w nocy) ani rano, gdy czeka wpis pobudki.
+    const today = todayIso();
+    const target = settings.checkins[today]?.target ?? S.planDay(settings.plan, today).minutes;
+    const morning = canCheckIn(settings.plan, today, today, settings.scoreFrom) && !settings.checkins[today] && minutesOf(new Date()) >= target - 180;
+    if (!recentBed(BED_KEEP_MS) && !morning) {
+      settings.bedAt = Date.now();
+      save();
+      log(`IDĘ SPAĆ ${hm(new Date())}`);
+    } else log('ekran nocny (godzina snu bez zmian)');
     render();
     showNight(true);
   });
@@ -820,10 +837,10 @@ function bindLanguage() {
 
 // ---------- start ----------
 function start() {
-  // Sen liczy się od dnia, w którym aplikacja go zna: trwający plan sprzed tej wersji liczy sen od dziś
-  // (albo od jutra, gdy dzisiejsza pobudka jest już zapisana bez godziny snu).
+  // Sen liczy się od dnia, w którym aplikacja go zna: trwający plan sprzed tej wersji liczy sen od jutra
+  // (pierwsza noc z przyciskiem „Idę spać”), żeby aktualizacja nie przerwała serii.
   if (settings.planActive && !settings.sleepFrom) {
-    settings.sleepFrom = settings.checkins[todayIso()] ? S.addDays(todayIso(), 1) : todayIso();
+    settings.sleepFrom = S.addDays(todayIso(), 1);
     if (settings.sleepFrom < settings.plan.start) settings.sleepFrom = settings.plan.start;
     save();
   }

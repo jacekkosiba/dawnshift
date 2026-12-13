@@ -42,7 +42,8 @@ export const SLEEP_TIERS = [
   { id: 'almost', minus: 60, points: 25 },
   { id: 'short', minus: Infinity, points: 0 },
 ];
-export const SLEEP_NONE = { id: 'none', points: 0 };
+export const SLEEP_NONE = { id: 'none', points: 0 }; // brak godziny snu
+export const SLEEP_INVALID = { id: 'invalid', points: 0 }; // > SLEEP_MAX: pomyłka we wpisie
 export const SLEEP_MAX = 14 * 60; // dłużej = pomyłka we wpisie, nie sen
 export const DEFAULT_SLEEP_GOAL = 480;
 export const SLEEP_GOAL_MIN = 300;
@@ -63,7 +64,7 @@ export const tierFor = (dev) => TIERS.find((t) => dev <= t.max);
 export const sleptMinutes = (bed, wake, target) => (((Math.min(wake, target) - bed) % 1440) + 1440) % 1440;
 
 export function sleepTierFor(slept, goal = DEFAULT_SLEEP_GOAL) {
-  if (slept > SLEEP_MAX) return SLEEP_NONE;
+  if (slept > SLEEP_MAX) return SLEEP_INVALID;
   return SLEEP_TIERS.find((t) => slept >= goal - t.minus);
 }
 
@@ -71,6 +72,7 @@ export const sleepGoalOf = (plan) => (Number.isFinite(plan?.sleep) ? plan.sleep 
 
 // Wynik planu do dnia `todayIso` włącznie (dzisiaj tylko, jeśli jest wpis).
 // checkins: { 'RRRR-MM-DD': { wake, target?, bed?, sleepGoal? } } (minuty); zapisane target/sleepGoal mają pierwszeństwo.
+// sleepFrom: dzień, od którego liczy się sen; null = sen się nie liczy (pominięty argument = od scoreFrom).
 export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start, sleepFrom = scoreFrom) {
   const from = scoreFrom > plan.start ? scoreFrom : plan.start;
   const days = [];
@@ -113,7 +115,7 @@ export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start, slee
       if (entry && Number.isFinite(entry.bed)) {
         day.sleep = sleptMinutes(entry.bed, entry.wake, target);
         day.sleepTier = sleepTierFor(day.sleep, entry.sleepGoal ?? sleepGoalOf(plan));
-        if (day.sleepTier === SLEEP_NONE) day.sleep = null;
+        if (day.sleepTier === SLEEP_INVALID) day.sleep = null;
       } else {
         day.sleepTier = SLEEP_NONE;
       }
@@ -192,4 +194,4 @@ const optMinutes = (v, max) => v === undefined || (Number.isFinite(v) && v >= 0 
 // Wpis z poprawnymi liczbami (stary albo ręcznie zmieniony zapis nie może zepsuć wyniku).
 export const isValidCheckin = (c) => !!c && Number.isFinite(c.wake)
   && (c.target === undefined || Number.isFinite(c.target))
-  && optMinutes(c.bed, 1439) && optMinutes(c.sleepGoal, 1440);
+  && optMinutes(c.bed, 1439) && (c.sleepGoal === undefined || (optMinutes(c.sleepGoal, SLEEP_GOAL_MAX) && c.sleepGoal >= SLEEP_GOAL_MIN));

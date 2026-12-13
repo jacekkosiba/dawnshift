@@ -74,7 +74,7 @@ test('sen: liczy się do celu dnia, przez północ', () => {
   assert.equal(sleepTierFor(464).id, 'almost');
   assert.equal(sleepTierFor(420).id, 'almost');
   assert.equal(sleepTierFor(419).id, 'short');
-  assert.equal(sleepTierFor(14 * 60 + 1).id, 'none'); // pomyłka we wpisie
+  assert.equal(sleepTierFor(14 * 60 + 1).id, 'invalid'); // pomyłka we wpisie
   assert.equal(sleepTierFor(420, 420).id, 'rested'); // cel 7 h
 });
 
@@ -90,7 +90,7 @@ test('sen: idealny dzień wymaga wyspania; brak godziny snu to nie pudło', () =
   assert.equal(noBed.days[1].ideal, false);
   assert.equal(noBed.missRun, 0);
   const tooLong = scorePlan(plan, make([0], { sleep: 15 * 60 }), today(0));
-  assert.equal(tooLong.days[0].sleepTier.id, 'none');
+  assert.equal(tooLong.days[0].sleepTier.id, 'invalid');
   assert.equal(tooLong.days[0].sleep, null);
 });
 
@@ -194,5 +194,6 @@ test('walidacja wpisu', () => {
   assert.equal(isValidCheckin({ wake: 420, target: null }), false);
   assert.equal(isValidCheckin({ wake: 420, bed: 1440 }), false);
   assert.equal(isValidCheckin({ wake: 420, bed: null }), false);
+  assert.equal(isValidCheckin({ wake: 420, sleepGoal: 0 }), false);
   assert.equal(isValidCheckin(null), false);
 });
