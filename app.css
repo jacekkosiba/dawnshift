@@ -306,3 +306,8 @@ table.hist td:first-child { width: auto; white-space: nowrap; }
 table.hist td.sleep { white-space: nowrap; }
 table.hist .sub { display: block; font: 14px var(--sys); color: var(--dim); }
 .overlay.night .night-hello { margin-top: 14px; font: 22px var(--sys); color: #3a3935; }
+
+/* Poprzednie plany */
+details.past { margin: 6px 0; }
+details.past > summary { font: 18px var(--sys); }
+details.past table.hist { margin-top: 8px; }

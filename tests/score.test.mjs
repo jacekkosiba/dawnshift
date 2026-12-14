@@ -181,9 +181,15 @@ test('scoreFrom: start przesunięty wstecz nie tworzy pudeł', () => {
   assert.equal(s.days.length, 1);
   assert.equal(s.total, 100);
   assert.equal(canCheckIn(earlier, addDays(plan.start, -1), addDays(plan.start, -1), plan.start), false);
-  // start przesunięty później: liczy się od nowego startu
+  // start przesunięty później: wpisy sprzed nowego startu zostają, dni bez wpisu nie są pudłem
   const later = { ...plan, start: addDays(plan.start, 2) };
-  assert.equal(scorePlan(later, make([0, 0, 0]), addDays(plan.start, 2), plan.start).days.length, 1);
+  const kept = scorePlan(later, make([0, 0, 0], { sleep: null }), addDays(plan.start, 2), plan.start, null);
+  assert.equal(kept.days.length, 3);
+  assert.equal(kept.total, 300);
+  const future = { ...plan, start: addDays(plan.start, 10) };
+  const gap = scorePlan(future, make([0], { sleep: null }), addDays(plan.start, 6), plan.start, null);
+  assert.equal(gap.days.length, 1);
+  assert.equal(gap.missRun, 0);
 });
 
 test('walidacja wpisu', () => {

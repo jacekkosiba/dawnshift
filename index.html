@@ -204,6 +204,25 @@
           </details>
         </div>
       </div>
+
+      <div class="window" id="pastWin" hidden>
+        <div class="titlebar"><span data-i18n="pastPlans"></span></div>
+        <div class="body">
+          <p class="summary" id="pastTotal"></p>
+          <div id="pastList"></div>
+        </div>
+      </div>
+
+      <div class="window">
+        <div class="titlebar"><span data-i18n="backup"></span></div>
+        <div class="body">
+          <p class="hint" data-i18n="backupHint"></p>
+          <div class="actions">
+            <button id="backupSave" class="btn small" type="button" data-i18n="backupSave"></button>
+            <label class="btn small file"><span data-i18n="backupLoad"></span><input type="file" id="backupFile" accept="application/json,.json"></label>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="card" data-card="plan" hidden>

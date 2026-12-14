@@ -358,12 +358,13 @@ function savePlan() {
   if (!wasActive && draft.start < todayIso()) draft.start = S.addDays(todayIso(), 1);
   draft.step = S.effectiveStep(draft);
   if (wasActive) {
-    // Zmiana planu może przesunąć start: zachowaj dotychczasowy rekord.
+    // Zmiana planu: wpisy zostają (dni sprzed nowego startu też), rekord zostaje.
     settings.bestEver = Math.max(settings.bestEver || 0, score().best);
   } else {
+    // Nowy plan: ewentualne wpisy poprzedniego idą do archiwum (nic nie jest kasowane).
+    store.archiveCurrent(settings, todayIso());
     settings.scoreFrom = draft.start;
     settings.sleepFrom = draft.start;
-    settings.checkins = {};
   }
   settings.plan = { ...draft };
   settings.planActive = true;
@@ -541,7 +542,7 @@ function renderScore(now = new Date()) {
   $('scoreBestNote').textContent = t(settings.bestEver > sc.best ? 'bestPrev' : 'bestThis');
 
   // Pasek 14 dni: ostatnie dni punktacji do dziś, dalej dni przyszłe.
-  const startIso = from > plan.start ? from : plan.start;
+  const startIso = sc.days[0]?.iso ?? (from > plan.start ? from : plan.start);
   const byIso = Object.fromEntries(sc.days.map((x) => [x.iso, x]));
   const first = S.daysBetween(startIso, today) >= 13 ? S.addDays(today, -13) : startIso;
   const cells = [];
@@ -571,6 +572,55 @@ function renderScore(now = new Date()) {
   $('history').innerHTML = hist.length ? historyRowsHTML(hist.slice(0, HISTORY_SHORT)) : `<tr><td class="empty">${esc(t('noEntries'))}</td></tr>`;
   $('historyMore').hidden = hist.length <= HISTORY_SHORT;
   $('historyAllTable').innerHTML = $('historyMore').open ? historyRowsHTML(hist.slice(HISTORY_SHORT)) : '';
+  renderPast();
+}
+
+// Poprzednie plany: wynik z chwili zakończenia i historia dni (przebudowa tylko po zmianie, żeby nie zamykać rozwiniętych).
+let pastSig = '';
+function renderPast() {
+  const arch = settings.archive || [];
+  const sig = `${arch.length}|${arch.at(-1)?.ended}|${getLang()}`;
+  if (sig === pastSig) return;
+  pastSig = sig;
+  $('pastWin').hidden = !arch.length;
+  if (!arch.length) return;
+  const sum = arch.reduce((n, a) => n + a.total, 0);
+  $('pastTotal').textContent = t('pastTotal', { n: sum, k: arch.length });
+  $('pastList').innerHTML = [...arch].reverse().map((a) => {
+    const days = scorePlan(a.plan, a.checkins, a.ended, a.scoreFrom, a.sleepFrom).days;
+    const first = days[0]?.iso ?? a.plan.start;
+    const head = t('pastRow', { d1: shortDate(first), d2: shortDate(a.ended), a: a.plan.from, b: a.plan.to, n: a.total });
+    return `<details class="plain past"><summary>${esc(head)}</summary><table class="plan hist">${days.length ? historyRowsHTML([...days].reverse()) : ''}</table></details>`;
+  }).join('');
+}
+
+// Kopia w pliku: udostępnij (iPad: „Zapisz w Plikach” / iCloud Drive), inaczej pobierz.
+async function exportBackup() {
+  const name = `dawnshift-${todayIso()}.json`;
+  const file = new File([store.exportData(settings)], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); log('kopia: udostępniona'); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  log('kopia: pobrana');
+}
+
+async function importBackup(file) {
+  let data;
+  try { data = store.parseExport(await file.text()); } catch (e) { showProblem('p_importError'); log(`kopia: zły plik (${e?.message})`); return; }
+  const n = Object.keys(data.checkins).length + data.archive.reduce((k, a) => k + Object.keys(a.checkins).length, 0);
+  if (!confirm(t('confirmImport', { n }))) return;
+  store.backupBeforeImport(); // obecne dane zostają w osobnym kluczu
+  engine?.stop();
+  store.save(data);
+  log(`kopia: wczytana (${n} wpisów)`);
+  location.reload();
 }
 
 function saveCheckin(wake, bed = null) {
@@ -683,8 +733,8 @@ function bindDashboard() {
     if (!confirm(t('confirmEnd'))) return;
     turnOff('koniec planu');
     $('night').hidden = true;
-    settings.bestEver = Math.max(settings.bestEver || 0, score().best);
-    settings.checkins = {}; // punkty należą do planu; rekord zostaje
+    const a = store.archiveCurrent(settings, todayIso()); // punkty i historia zostają w „Poprzednich planach”
+    if (a) log(`PLAN ZAKOŃCZONY: ${a.total} pkt, ${Object.keys(a.checkins).length} wpisów → archiwum`);
     settings.planActive = false;
     editToday = false;
     save();
@@ -714,6 +764,12 @@ function bindDashboard() {
     window.scrollTo(0, 0);
   });
   $('historyMore').addEventListener('toggle', render);
+  $('backupSave').addEventListener('click', exportBackup);
+  $('backupFile').addEventListener('change', () => {
+    const f = $('backupFile').files[0];
+    $('backupFile').value = '';
+    if (f) importBackup(f);
+  });
   // „Idę spać”: zapamiętaj godzinę snu (rano podpowie się przy wpisie) i pokaż ekran nocny.
   $('nightBtn').addEventListener('click', () => {
     // Nie nadpisuj: świeżego „Idę spać” (powrót na ekran nocny w nocy) ani rano, gdy czeka wpis pobudki.
@@ -833,6 +889,14 @@ function bindLanguage() {
 
 // ---------- start ----------
 function start() {
+  // Co się stało z zapisem przy wczytaniu: przeniesione z podglądu albo nieczytelne (kopia zachowana).
+  const note = store.takeLoadNote();
+  if (note?.startsWith('imported:')) {
+    save(); // od teraz dane są w tej wersji (oryginał zostaje pod starym kluczem)
+    log(`DANE PRZENIESIONE z ${note.slice(9)}`);
+  } else if (note === 'broken') log('ZAPIS NIECZYTELNY: zachowany jako kopia, start od zera');
+  // Prośba o trwały zapis (przeglądarka nie usunie danych przy braku miejsca).
+  navigator.storage?.persist?.().then((ok) => log(`trwały zapis: ${ok ? 'tak' : 'nie'}`)).catch(() => {});
   // Sen liczy się od dnia, w którym aplikacja go zna: trwający plan sprzed tej wersji liczy sen od jutra
   // (pierwsza noc z przyciskiem „Idę spać”), żeby aktualizacja nie przerwała serii.
   if (settings.planActive && !settings.sleepFrom) {
@@ -857,6 +921,8 @@ function start() {
   applyIcons();
   showTab('today');
   render();
+  if (note?.startsWith('imported:')) showProblem('p_imported');
+  else if (note === 'broken') showProblem('p_broken');
   loadCustom();
   document.addEventListener('visibilitychange', () => {
     log(`widoczność: ${document.visibilityState}`);

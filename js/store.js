@@ -1,15 +1,26 @@
 // Ustawienia w localStorage, własny dźwięk w IndexedDB.
 // Klucze mają prefiks ścieżki, żeby podgląd gałęzi (/preview/...) nie mieszał się z wersją główną.
+//
+// Dane użytkownika (punkty i historia) są najważniejsze (prośba użytkownika 2026-12-14):
+// - normalize() przyjmuje stare i uszkodzone zapisy, odrzucając tylko złe pola, nigdy całej historii;
+// - nieczytelny zapis trafia do osobnego klucza (…settings-broken-<ms>), zanim cokolwiek go nadpisze;
+// - raz dziennie save() zostawia poprzedni stan w …backup;
+// - zakończone plany zostają w `archive` (z wpisami), a nie są kasowane;
+// - eksport/import pliku kopii oraz przeniesienie danych z innej ścieżki (np. podglądu) do pustej wersji.
 
 import { toISODate, addDays, SUGGESTED_STEP, isValidPlan } from './schedule.js';
-import { isValidCheckin, DEFAULT_SLEEP_GOAL, SLEEP_GOAL_MIN, SLEEP_GOAL_MAX } from './score.js';
+import { isValidCheckin, scorePlan, DEFAULT_SLEEP_GOAL, SLEEP_GOAL_MIN, SLEEP_GOAL_MAX } from './score.js';
 import { DEFAULT_LANG, LANGS } from './i18n.js';
 
+export const STORE_VERSION = 2;
 const PREFIX = `dawnshift:${location.pathname.replace(/[^/]*$/, '')}`;
 const KEY = `${PREFIX}settings`;
+const BACKUP = `${PREFIX}backup`;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function defaults(now = new Date()) {
   return {
+    version: STORE_VERSION,
     plan: { from: '10:00', to: '7:00', start: addDays(toISODate(now), 1), step: SUGGESTED_STEP, sleep: DEFAULT_SLEEP_GOAL },
     planActive: false,
     sound: 'chime',
@@ -18,6 +29,7 @@ export function defaults(now = new Date()) {
     maxRing: 10,
     engine: 'loop',
     checkins: {}, // { 'RRRR-MM-DD': { wake, target, bed?, sleepGoal? } } — realne pobudki i sen w bieżącym planie
+    archive: [], // zakończone plany: { plan, checkins, scoreFrom, sleepFrom, ended, total, best }
     bedAt: null, // ms: ostatnie „Idę spać” (podpowiedź godziny snu przy porannym wpisie)
     sleepFrom: null, // dzień, od którego liczy się sen (starsze dni: same pobudki)
     bestEver: 0, // rekord punktów z zakończonych planów
@@ -26,30 +38,147 @@ export function defaults(now = new Date()) {
   };
 }
 
+const cleanCheckins = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {})
+  .filter(([k, c]) => ISO.test(k) && isValidCheckin(c)));
+
+function cleanPlan(raw, fallback) {
+  const plan = { ...fallback, ...(raw && typeof raw === 'object' ? raw : {}) };
+  // Zły cel snu nie psuje planu: wróć do domyślnego.
+  if (!(Number.isFinite(plan.sleep) && plan.sleep >= SLEEP_GOAL_MIN && plan.sleep <= SLEEP_GOAL_MAX)) plan.sleep = DEFAULT_SLEEP_GOAL;
+  return isValidPlan(plan) ? plan : null;
+}
+
+function cleanArchive(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((a) => {
+    const plan = a && cleanPlan(a.plan, {});
+    if (!plan || !ISO.test(a.ended)) return [];
+    return [{
+      plan,
+      checkins: cleanCheckins(a.checkins),
+      scoreFrom: ISO.test(a.scoreFrom) ? a.scoreFrom : plan.start,
+      sleepFrom: ISO.test(a.sleepFrom) ? a.sleepFrom : null,
+      ended: a.ended,
+      total: Number.isFinite(a.total) ? a.total : 0,
+      best: Number.isFinite(a.best) ? a.best : 0,
+    }];
+  });
+}
+
+// Zapis z dowolnej wersji aplikacji → bieżący format. Złe pola wracają do domyślnych, dobre zostają.
+export function normalize(s, now = new Date()) {
+  const d = defaults(now);
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return d;
+  const out = { ...d, ...s };
+  delete out.snooze; // drzemka usunięta (decyzja użytkownika): stare zapisy bez znaczenia
+  delete out.snoozeUntil;
+  delete out.keepScreen;
+  delete out.armedFor;
+  const plan = cleanPlan(s.plan, d.plan);
+  out.plan = plan || d.plan;
+  out.planActive = !!plan && s.planActive === true; // uszkodzony plan: ekran planu, ale wpisy zostają
+  out.checkins = cleanCheckins(s.checkins);
+  out.archive = cleanArchive(s.archive);
+  out.lang = LANGS.includes(s.lang) ? s.lang : DEFAULT_LANG;
+  out.scoreFrom = ISO.test(s.scoreFrom) ? s.scoreFrom : out.plan.start;
+  out.sleepFrom = ISO.test(s.sleepFrom) ? s.sleepFrom : null;
+  out.bedAt = Number.isFinite(s.bedAt) ? s.bedAt : null;
+  out.bestEver = Number.isFinite(s.bestEver) ? s.bestEver : 0;
+  if (!Number.isFinite(out.volume) || out.volume <= 0 || out.volume > 1) out.volume = d.volume;
+  if (!Number.isFinite(out.maxRing) || out.maxRing <= 0) out.maxRing = d.maxRing;
+  if (typeof out.fade !== 'boolean') out.fade = d.fade;
+  if (typeof out.sound !== 'string') out.sound = d.sound;
+  if (typeof out.engine !== 'string') out.engine = d.engine;
+  out.version = STORE_VERSION;
+  return out;
+}
+
+// Koniec planu (albo nowy plan): wpisy bieżącego planu przechodzą do archiwum z wynikiem, nic nie jest kasowane.
+// Zwraca wpis archiwum albo null, gdy plan nie miał wpisów.
+export function archiveCurrent(s, todayIso) {
+  const checkins = s.checkins || {};
+  s.checkins = {};
+  if (!Object.keys(checkins).length) return null;
+  const sc = scorePlan(s.plan, checkins, todayIso, s.scoreFrom, s.sleepFrom);
+  const entry = { plan: { ...s.plan }, checkins, scoreFrom: s.scoreFrom, sleepFrom: s.sleepFrom, ended: todayIso, total: sc.total, best: sc.best };
+  s.archive = [...(s.archive || []), entry];
+  s.bestEver = Math.max(s.bestEver || 0, sc.best);
+  return entry;
+}
+
+// Czy zapis ma dane, których szkoda (wpisy albo zakończone plany).
+export const hasProgress = (s) => !!s && (Object.keys(s.checkins || {}).length > 0 || (s.archive || []).length > 0);
+
+let loadNote = null; // co się stało przy wczytaniu (do dziennika i komunikatu): 'broken' | 'imported:<ścieżka>'
+export const takeLoadNote = () => { const n = loadNote; loadNote = null; return n; };
+
 export function load() {
-  const d = defaults();
+  const raw = localStorage.getItem(KEY);
+  if (raw === null) {
+    // Pusta wersja (np. główna po testach na podglądzie): przenieś dane z innej ścieżki tej samej strony.
+    const other = findOtherData();
+    if (other) {
+      loadNote = `imported:${other.key}`;
+      return normalize(other.data);
+    }
+    return defaults();
+  }
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    let plan = { ...d.plan, ...(s.plan || {}) };
-    let planActive = s.planActive ?? d.planActive;
-    // Zły cel snu nie psuje planu: wróć do domyślnego.
-    if (!(Number.isFinite(plan.sleep) && plan.sleep >= SLEEP_GOAL_MIN && plan.sleep <= SLEEP_GOAL_MAX)) plan.sleep = DEFAULT_SLEEP_GOAL;
-    if (!isValidPlan(plan)) { plan = d.plan; planActive = false; } // uszkodzony zapis: zacznij od nowego planu
-    const raw = s.checkins && typeof s.checkins === 'object' ? s.checkins : {};
-    const checkins = Object.fromEntries(Object.entries(raw).filter(([k, c]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isValidCheckin(c)));
-    const lang = LANGS.includes(s.lang) ? s.lang : DEFAULT_LANG;
-    const scoreFrom = typeof s.scoreFrom === 'string' ? s.scoreFrom : plan.start;
-    const sleepFrom = typeof s.sleepFrom === 'string' ? s.sleepFrom : null;
-    const bedAt = Number.isFinite(s.bedAt) ? s.bedAt : null;
-    delete s.snooze; // drzemka usunięta (decyzja użytkownika): stare zapisy bez znaczenia
-    delete s.snoozeUntil;
-    return { ...d, ...s, plan, planActive, checkins, lang, scoreFrom, sleepFrom, bedAt };
+    return normalize(JSON.parse(raw));
   } catch {
-    return d;
+    // Nieczytelny zapis: zachowaj go, zanim zapis domyślnych ustawień go nadpisze.
+    try { localStorage.setItem(`${KEY}-broken-${Date.now()}`, raw); } catch { /* brak miejsca */ }
+    loadNote = 'broken';
+    return defaults();
   }
 }
 
-export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+// Dane z innej ścieżki tej samej strony (np. /preview/app/), z największą liczbą wpisów.
+export function findOtherData() {
+  let best = null;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || key === KEY || !/^dawnshift:.*settings$/.test(key)) continue;
+    try {
+      const data = normalize(JSON.parse(localStorage.getItem(key)));
+      const size = Object.keys(data.checkins).length + data.archive.reduce((n, a) => n + Object.keys(a.checkins).length + 1, 0);
+      if (hasProgress(data) && (!best || size > best.size)) best = { key, data, size };
+    } catch { /* nieczytelne: pomiń */ }
+  }
+  return best;
+}
+
+export function save(s) {
+  const prev = localStorage.getItem(KEY);
+  const today = toISODate(new Date());
+  // Raz dziennie: poprzedni stan do kopii (ochrona przed błędem w nowej wersji aplikacji).
+  if (prev && localStorage.getItem(`${BACKUP}-date`) !== today) {
+    try {
+      localStorage.setItem(BACKUP, prev);
+      localStorage.setItem(`${BACKUP}-date`, today);
+    } catch { /* brak miejsca: kopia niekonieczna */ }
+  }
+  localStorage.setItem(KEY, JSON.stringify(s));
+}
+
+// ---- kopia w pliku ----
+export function exportData(s, now = new Date()) {
+  return JSON.stringify({ app: 'dawnshift', version: STORE_VERSION, exported: now.toISOString(), settings: s }, null, 1);
+}
+
+// Plik kopii → ustawienia (albo wyjątek, gdy to nie kopia Dawnshift). Przyjmuje też surowy zapis ustawień.
+export function parseExport(text) {
+  const j = JSON.parse(text);
+  const s = j && j.app === 'dawnshift' ? j.settings : j;
+  if (!s || typeof s !== 'object' || !('plan' in s || 'checkins' in s)) throw new Error('not a Dawnshift backup');
+  return normalize(s);
+}
+
+// Przed wczytaniem kopii: obecny stan do osobnego klucza (można wrócić).
+export function backupBeforeImport() {
+  const prev = localStorage.getItem(KEY);
+  if (prev) localStorage.setItem(`${KEY}-before-import-${Date.now()}`, prev);
+}
 
 // ---- dziennik ----
 const LOG = `${PREFIX}log`;

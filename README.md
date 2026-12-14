@@ -14,7 +14,11 @@ Budzik na iPada działający jako strona internetowa (PWA, ikona na ekranie pocz
   idealny dzień = pobudka Idealnie + Wyspany, od 5 idealnych dni z rzędu cała seria ×3; bez kar, tylko 5 pudeł z rzędu
   zeruje wynik; +1000 za dojście do celu; 6 odznak; wpis tylko za dziś (zasady w aplikacji i w `js/score.js`);
 - **sen**: przycisk „Idę spać” zapisuje godzinę snu i włącza ekran nocny; rano podpowiada się w polu przy wpisie pobudki;
-- historia dni: cel, realna pobudka, ocena, sen, punkty.
+- historia dni: cel, realna pobudka, ocena, sen, punkty;
+- **dane się nie gubią**: zakończony plan trafia do „Poprzednich planów” (wynik i historia), zmiana planu zachowuje wpisy,
+  nowa wersja aplikacji czyta stare zapisy, nieczytelny zapis jest odkładany na bok, raz dziennie kopia poprzedniego stanu;
+  przycisk „Zapisz kopię” zapisuje plik (np. w iCloud Drive), „Wczytaj kopię” go przywraca;
+  pusta wersja główna sama przejmuje dane z podglądu (`/preview/...`) w tej samej przeglądarce.
 
 Język aplikacji: angielski (domyślnie) albo polski, przełącznik EN / PL w nagłówku (`js/i18n.js`).
 
@@ -22,7 +26,7 @@ Wygląd: wczesny Mac OS / HyperCard na czarnym tle: fonty bitmapowe (Jersey 10, 
 pikselowe ikony (`js/icons.js`), karty Dziś / Punkty / Plan / Dźwięk, status budzika w pasku menu.
 
 Zrzuty: [plan](docs/screenshots/plan.png), [dziś](docs/screenshots/dashboard.png), [punkty](docs/screenshots/punkty.png),
-[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png) ([potwierdzenie](docs/screenshots/dzwonienie-potwierdzenie.png)), [noc](docs/screenshots/noc.png).
+[karta planu](docs/screenshots/karta-plan.png), [dźwięk](docs/screenshots/dzwiek.png), [dzwonienie](docs/screenshots/dzwonienie.png) ([potwierdzenie](docs/screenshots/dzwonienie-potwierdzenie.png)), [noc](docs/screenshots/noc.png), [poprzednie plany](docs/screenshots/poprzednie-plany.png).
 
 Adresy:
 - aplikacja: https://jacekkosiba.github.io/dawnshift/

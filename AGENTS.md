@@ -36,5 +36,8 @@ Bez drzemki. Alarm wyłącza się tylko w dwóch krokach na ekranie: „Wstaję!
   `main` → https://jacekkosiba.github.io/dawnshift/, każda inna gałąź → `.../dawnshift/preview/<gałąź>/` (`/` w nazwie → `-`).
   Lokalnie: `tools/build-site.sh` składa to samo do `_site/`.
 - Dane w `localStorage` mają klucze z prefiksem ścieżki, żeby podgląd nie mieszał się z wersją główną.
+- Punkty i historia użytkownika są nietykalne (prośba użytkownika 2026-12-14): żadna zmiana nie może ich kasować.
+  Nowe pola dodawaj w `store.normalize()` (stare zapisy muszą się wczytać, test `tests/store.test.mjs`),
+  zakończone plany idą do `archive`, nigdy nie czyść `checkins` bez `archiveCurrent()`.
 - Zmiany: gałąź → testy → PR → zielone CI → squash merge.
 - Zachowanie dźwięku w tle sprawdza tylko użytkownik na iPadzie: zmiany w odtwarzaniu alarmu scalaj dopiero po jego „OK”.

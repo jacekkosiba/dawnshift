@@ -12,7 +12,8 @@
 // - Pudło (pobudka >60 min albo brak wpisu za miniony dzień) nie odbiera punktów,
 //   ale 5 pudeł z rzędu zeruje wynik (rekord i odznaki zostają).
 // - Pierwszy idealny dzień na godzinie docelowej w planie ≥ GOAL_MIN_DAYS dni: jednorazowo +1000 (bez mnożnika).
-// - Punkty liczą się od `scoreFrom` (dzień włączenia planu), sen od `sleepFrom`
+// - Punkty liczą się od `scoreFrom` (dzień włączenia planu). Zmiana planu nie gubi dni: wpisy sprzed nowego
+//   startu zostają, a dni sprzed startu bez wpisu są pomijane (nie są pudłem). Sen liczy się od `sleepFrom`
 //   (dzień, od którego aplikacja zna sen; wcześniejsze dni liczą się jak dawniej).
 // Nazwy ocen i odznak tłumaczy UI (i18n: tier_<id>, sleep_<id>, badge_<id>).
 
@@ -74,7 +75,7 @@ export const sleepGoalOf = (plan) => (Number.isFinite(plan?.sleep) ? plan.sleep 
 // checkins: { 'RRRR-MM-DD': { wake, target?, bed?, sleepGoal? } } (minuty); zapisane target/sleepGoal mają pierwszeństwo.
 // sleepFrom: dzień, od którego liczy się sen; null = sen się nie liczy (pominięty argument = od scoreFrom).
 export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start, sleepFrom = scoreFrom) {
-  const from = scoreFrom > plan.start ? scoreFrom : plan.start;
+  const from = scoreFrom || plan.start;
   const days = [];
   let committed = 0; // punkty spoza bieżącej serii idealnych dni
   let runSum = 0; // suma punktów bazowych bieżącej serii
@@ -97,8 +98,9 @@ export function scorePlan(plan, checkins, todayIso, scoreFrom = plan.start, slee
   const n = daysBetween(from, last);
   for (let i = 0; i <= n; i++) {
     const iso = addDays(from, i);
-    const pd = planDay(plan, iso);
     const entry = checkins[iso];
+    if (iso < plan.start && !entry) continue; // przed (przesuniętym) startem: nie było budzika
+    const pd = planDay(plan, iso);
     const target = entry?.target ?? pd.minutes;
     const day = { iso, index: pd.index, target, wake: entry?.wake ?? null, bed: entry?.bed ?? null, bonus: 0, reset: false };
     if (entry) {
