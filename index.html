@@ -1,4 +1,333 @@
 <!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dawnshift</title><style>body{font-family:-apple-system,system-ui,sans-serif;background:#0f1420;color:#e8ecf4;padding:24px}a{color:#f5b942}</style></head>
-<body><h1>⏰ Dawnshift</h1><p>Aplikacja w budowie. Na razie: <a href="test/">test dźwięku alarmu</a>.</p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Dawnshift">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>Dawnshift</title>
+</head>
+<body>
+<!-- Teksty: data-i18n / data-i18n-html → js/i18n.js (angielski domyślny, polski do wyboru). -->
+<header class="menubar">
+  <span class="logo" data-icon="logo"></span>
+  <span class="name">Dawnshift</span>
+  <span id="status" class="status" hidden><i data-icon="clock"></i><span id="statusText"></span></span>
+  <span class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en">EN</button><button type="button" data-lang="pl">PL</button>
+  </span>
+</header>
+
+<main>
+  <!-- ===================== PLAN ===================== -->
+  <section id="setup" class="screen" hidden>
+    <div class="window">
+      <div class="titlebar"><span id="setupTitle"></span></div>
+      <div class="body">
+        <div class="pair">
+          <label class="field">
+            <span class="caption"><i data-icon="moon"></i><span id="fromCaption"></span></span>
+            <input type="time" id="from" class="time">
+          </label>
+          <span class="arrow" data-icon="arrow"></span>
+          <label class="field">
+            <span class="caption"><i data-icon="sun"></i><span data-i18n="to"></span></span>
+            <input type="time" id="to" class="time">
+          </label>
+        </div>
+
+        <div class="pair">
+          <div class="field">
+            <span class="caption" data-i18n="step"></span>
+            <div class="stepper">
+              <button type="button" data-step="-1" aria-label="−">−</button>
+              <output id="step"></output>
+              <button type="button" data-step="1" aria-label="+">+</button>
+            </div>
+            <span class="note" data-i18n="stepNote"></span>
+          </div>
+          <span class="arrow" data-icon="swap"></span>
+          <div class="field">
+            <span class="caption" data-i18n="days"></span>
+            <div class="stepper">
+              <button type="button" data-days="-1" aria-label="−">−</button>
+              <output id="days"></output>
+              <button type="button" data-days="1" aria-label="+">+</button>
+            </div>
+            <span class="note" id="daysNote"></span>
+          </div>
+        </div>
+
+        <div class="pair">
+          <label class="field">
+            <span class="caption" data-i18n="start"></span>
+            <input type="date" id="start">
+          </label>
+          <span></span>
+          <div class="field">
+            <span class="caption"><i data-icon="moon"></i><span data-i18n="sleepGoal"></span></span>
+            <div class="stepper">
+              <button type="button" data-sleep="-1" aria-label="−">−</button>
+              <output id="sleepGoal" class="dur"></output>
+              <button type="button" data-sleep="1" aria-label="+">+</button>
+            </div>
+            <span class="note" data-i18n="sleepGoalNote"></span>
+          </div>
+        </div>
+
+        <svg id="setupChart" class="chart" viewBox="0 0 600 150" aria-hidden="true"></svg>
+        <p id="summary" class="summary"></p>
+
+        <details class="plain" id="planDetails">
+          <summary data-i18n="dayByDay"></summary>
+          <table id="planTable" class="plan"></table>
+        </details>
+
+        <div class="actions">
+          <button type="button" id="cancelEdit" class="btn" data-i18n="cancel" hidden></button>
+          <button type="button" id="savePlan" class="btn primary"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== DASHBOARD ===================== -->
+  <section id="dashboard" class="screen" hidden>
+    <!-- Komunikat nad kartami: widoczny na każdej karcie. -->
+    <div id="problem" class="notice problem" hidden><span id="problemText"></span></div>
+    <!-- Karty jak w HyperCard: jedna naraz, przełączane paskiem na dole. -->
+    <div class="card" data-card="today">
+      <div class="window" id="checkinWin" hidden>
+        <div class="titlebar"><span data-i18n="todaysWake"></span></div>
+        <div class="body center">
+          <p id="checkinTarget" class="big-text"></p>
+          <div class="pair checkin">
+            <label class="field">
+              <span class="caption"><i data-icon="sun"></i><span data-i18n="wokeField"></span></span>
+              <input type="time" id="wokeAt" class="time inline">
+            </label>
+            <span></span>
+            <label class="field" id="bedBox">
+              <span class="caption"><i data-icon="moon"></i><span data-i18n="bedField"></span></span>
+              <input type="time" id="bedIn" class="time inline">
+            </label>
+          </div>
+          <p class="hint" id="bedFieldHint" data-i18n="bedFieldHint"></p>
+          <div class="actions">
+            <button id="wokeSave" class="btn primary" type="button" data-i18n="wokeSave"></button>
+          </div>
+          <button id="checkinCancel" class="btn small ghost" type="button" data-i18n="cancel" hidden></button>
+        </div>
+      </div>
+
+      <div class="window">
+        <div class="titlebar"><span data-i18n="nextWake"></span></div>
+        <div class="body center">
+          <div class="clock" id="nextTime">–</div>
+          <div class="muted" id="nextWhen"></div>
+          <div class="state">
+            <div id="alarmOnBox" hidden>
+              <p class="armed"><i data-icon="clock" class="ring-ico"></i> <span data-i18n="alarmOn"></span></p>
+              <p class="hint" data-i18n="alarmOnHint"></p>
+              <p class="bedtime" id="bedtime"></p>
+              <button type="button" id="nightBtn" class="btn primary"><i data-icon="moon"></i> <span data-i18n="goToBed"></span></button>
+              <p class="hint" id="bedSaved" hidden></p>
+              <p class="hint" data-i18n="nightTip"></p>
+            </div>
+            <div id="alarmOffBox" class="notice off" hidden><b data-i18n="alarmOff"></b></div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="window mini" data-goto="points">
+        <span class="mini-row">
+          <i data-icon="trophy"></i>
+          <span><span class="caption" data-i18n="score"></span><span class="num" id="miniScore">0</span></span>
+          <span><span class="caption" data-i18n="streak"></span><span class="num" id="miniStreak">–</span></span>
+          <span id="miniMissBox" hidden><span class="caption" data-i18n="missesShort"></span><span class="num" id="miniMiss"></span></span>
+          <span><span class="caption" data-i18n="day"></span><span class="num" id="miniDay">–</span></span>
+        </span>
+      </button>
+    </div>
+
+    <div class="card" data-card="points" hidden>
+      <div class="window">
+        <div class="titlebar"><span data-i18n="points"></span></div>
+        <div class="body">
+          <div class="score">
+            <div class="total"><span class="caption" data-i18n="score"></span><span class="num big3" id="scoreTotal">0</span></div>
+            <div><span class="caption" data-i18n="streak"></span><span class="num" id="scoreStreak"></span><span class="note" id="scoreStreakNote"></span></div>
+            <div><span class="caption" data-i18n="misses"></span><span class="num" id="scoreMiss"></span><span class="note" data-i18n="missesNote"></span></div>
+            <div><span class="caption" data-i18n="best"></span><span class="num" id="scoreBest"></span><span class="note" id="scoreBestNote"></span></div>
+          </div>
+          <div class="days" id="scoreDays"></div>
+          <p class="summary"><span id="scoreLast"></span> <button id="changeToday" class="btn small ghost" type="button" data-i18n="change" hidden></button></p>
+          <div class="badges" id="badges"></div>
+          <details class="plain">
+            <summary data-i18n="rules"></summary>
+            <div class="rules">
+              <p data-i18n="rulesIntro"></p>
+              <p data-i18n="rulesWake"></p>
+              <table class="plan">
+                <tr><td><i data-icon="le"></i> 5 min</td><td data-i18n="tier_perfect"></td><td>100</td></tr>
+                <tr><td><i data-icon="le"></i> 15 min</td><td data-i18n="tier_close"></td><td>60</td></tr>
+                <tr><td><i data-icon="le"></i> 30 min</td><td data-i18n="tier_fair"></td><td>30</td></tr>
+                <tr><td><i data-icon="le"></i> 60 min</td><td data-i18n="tier_poor"></td><td>10</td></tr>
+                <tr><td><i data-icon="gt"></i> 60 min</td><td data-i18n="tier_miss"></td><td>0</td></tr>
+              </table>
+              <p data-i18n="rulesSleep"></p>
+              <table class="plan">
+                <tr><td data-i18n="rulesSleepRested"></td><td data-i18n="sleep_rested"></td><td>50</td></tr>
+                <tr><td data-i18n="rulesSleepAlmost"></td><td data-i18n="sleep_almost"></td><td>25</td></tr>
+                <tr><td data-i18n="rulesSleepShort"></td><td data-i18n="sleep_short"></td><td>0</td></tr>
+              </table>
+              <p data-i18n="rulesStreak"></p>
+              <p data-i18n="rulesReset"></p>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="window">
+        <div class="titlebar"><span data-i18n="history"></span></div>
+        <div class="body">
+          <table class="plan hist" id="history"></table>
+          <details class="plain" id="historyMore" hidden>
+            <summary data-i18n="historyAll"></summary>
+            <table class="plan hist" id="historyAllTable"></table>
+          </details>
+        </div>
+      </div>
+
+      <div class="window" id="pastWin" hidden>
+        <div class="titlebar"><span data-i18n="pastPlans"></span></div>
+        <div class="body">
+          <p class="summary" id="pastTotal"></p>
+          <div id="pastList"></div>
+        </div>
+      </div>
+
+      <div class="window">
+        <div class="titlebar"><span data-i18n="backup"></span></div>
+        <div class="body">
+          <p class="hint" data-i18n="backupHint"></p>
+          <div class="actions">
+            <button id="backupSave" class="btn small" type="button" data-i18n="backupSave"></button>
+            <label class="btn small file"><span data-i18n="backupLoad"></span><input type="file" id="backupFile" accept="application/json,.json"></label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" data-card="plan" hidden>
+      <div class="window">
+        <div class="titlebar"><span data-i18n="plan"></span></div>
+        <div class="body">
+          <div class="dayline">
+            <span class="caption" data-i18n="day"></span>
+            <span class="num big2" id="dayNo">–</span>
+            <span class="muted" id="dayOf"></span>
+          </div>
+          <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
+          <div class="stats">
+            <div><span class="caption" data-i18n="statStart"></span><span class="num" id="statFrom"></span></div>
+            <div><span class="caption" data-i18n="statNow"></span><span class="num" id="statNow"></span></div>
+            <div><span class="caption" data-i18n="statGoal"></span><span class="num" id="statTo"></span></div>
+            <div><span class="caption" data-i18n="statChange"></span><span class="num" id="statStep"></span></div>
+          </div>
+          <svg id="dashChart" class="chart" viewBox="0 0 600 150" aria-hidden="true"></svg>
+          <p class="summary" id="dashSummary"></p>
+          <table id="upcoming" class="plan"></table>
+          <div class="actions">
+            <button type="button" id="endPlan" class="btn" data-i18n="endPlan"></button>
+            <button type="button" id="editPlan" class="btn" data-i18n="changePlan"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" data-card="sound" hidden>
+      <div class="window">
+        <div class="titlebar"><span data-i18n="sound"></span></div>
+        <div class="body">
+          <div class="row">
+            <span class="caption" data-i18n="signal"></span>
+            <select id="sound"></select>
+            <button id="preview" class="btn small" type="button"><i data-icon="play"></i> <span data-i18n="preview"></span></button>
+          </div>
+          <div class="row">
+            <span class="caption" data-i18n="ownFile"></span>
+            <label class="btn small file"><span data-i18n="choose"></span><input type="file" id="customFile" accept="audio/*"></label>
+            <span id="customName" class="muted"></span>
+            <button id="customDelete" class="btn small" type="button" data-i18n="delete" hidden></button>
+          </div>
+          <div class="row">
+            <span class="caption" data-i18n="volume"></span>
+            <input type="range" id="volume" min="0.05" max="1" step="0.05">
+            <span id="volumeVal" class="num"></span>
+          </div>
+          <p class="hint" data-i18n="volumeHint"></p>
+          <label class="row check"><input type="checkbox" id="fade"> <span data-i18n="fade"></span></label>
+          <div class="row">
+            <span class="caption" data-i18n="maxRing"></span>
+            <select id="maxRing"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select>
+          </div>
+        </div>
+      </div>
+
+      <details class="window fold" id="advanced">
+        <summary class="titlebar"><span data-i18n="advanced"></span></summary>
+        <div class="body">
+          <div class="row"><span class="caption" data-i18n="playback"></span><select id="engine"></select></div>
+          <div class="actions">
+            <button id="logCopy" class="btn small" type="button" data-i18n="copyLog"></button>
+            <button id="logClear" class="btn small" type="button" data-i18n="clearLog"></button>
+            <a class="btn small" href="test/" data-i18n="soundTest"></a>
+          </div>
+          <pre id="log"></pre>
+        </div>
+      </details>
+    </div>
+
+    <nav class="tabbar" id="tabbar">
+      <button type="button" data-tab="today"><i data-icon="clock"></i><span data-i18n="tabToday"></span></button>
+      <button type="button" data-tab="points"><i data-icon="trophy"></i><span data-i18n="points"></span></button>
+      <button type="button" data-tab="plan"><i data-icon="chart"></i><span data-i18n="plan"></span></button>
+      <button type="button" data-tab="sound"><i data-icon="speaker"></i><span data-i18n="sound"></span></button>
+    </nav>
+  </section>
+</main>
+
+<!-- Ekran nocny: ciemny zegar na całą noc (ekran musi zostać włączony). -->
+<div id="night" class="overlay night" hidden>
+  <div class="clock huge" id="nightTime"></div>
+  <div id="nightAlarm"></div>
+  <div class="night-hello" data-i18n="nightMode"></div>
+  <div class="night-exit" data-i18n="nightExit"></div>
+</div>
+
+<div id="ringing" class="overlay" hidden>
+  <i data-icon="clock" class="ring-big"></i>
+  <div class="clock huge" id="ringTime"></div>
+  <div class="hello" data-i18n="goodMorning"></div>
+  <div class="muted" id="ringDay"></div>
+  <div class="actions">
+    <button id="upBtn" class="btn primary" data-i18n="getUp"></button>
+  </div>
+  <div id="confirmBox" class="confirm-up" hidden>
+    <p class="ask" data-i18n="sureUp"></p>
+    <button id="confirmUpBtn" class="btn primary" data-i18n="confirmUp"></button>
+  </div>
+</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+<audio id="previewPlayer" preload="auto" playsinline></audio>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -40,3 +40,11 @@ test('buildAlarmPlaylist: cisza trafia w opóźnienie, sygnał na końcu', async
   const ten = buildAlarmPlaylist(10 * 3600, dur, alarm, 'https://x/hls/').text;
   assert.ok(ten.length < 200_000, `playlista ${ten.length} B`);
 });
+
+test('encodeWavParts = encodeWav sklejonych kawałków', async () => {
+  const { encodeWavParts } = await import('../js/wav.js');
+  const a = Float32Array.from([0.5, -0.5, 1]);
+  const b = Float32Array.from([0.25]);
+  const joined = Float32Array.from([...a, ...b, ...b]);
+  assert.deepEqual(new Uint8Array(encodeWavParts(8000, [a, b, b])), new Uint8Array(encodeWav(8000, joined)));
+});
