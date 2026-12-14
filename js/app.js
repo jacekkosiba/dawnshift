@@ -82,7 +82,9 @@ function log(text) {
   store.log(text);
   if ($('log').offsetParent) $('log').textContent = store.readLog();
 }
-const save = () => store.save(settings);
+const save = () => {
+  if (!store.save(settings)) showProblem('p_saveFailed');
+};
 const alarmActive = () => !!engine?.isActive();
 
 // ---------- budzik ----------
@@ -572,7 +574,7 @@ function renderScore(now = new Date()) {
   $('history').innerHTML = hist.length ? historyRowsHTML(hist.slice(0, HISTORY_SHORT)) : `<tr><td class="empty">${esc(t('noEntries'))}</td></tr>`;
   $('historyMore').hidden = hist.length <= HISTORY_SHORT;
   $('historyAllTable').innerHTML = $('historyMore').open ? historyRowsHTML(hist.slice(HISTORY_SHORT)) : '';
-  renderPast();
+  try { renderPast(); } catch (e) { log(`błąd poprzednich planów: ${e?.message || e}`); }
 }
 
 // Poprzednie plany: wynik z chwili zakończenia i historia dni (przebudowa tylko po zmianie, żeby nie zamykać rozwiniętych).
@@ -614,12 +616,14 @@ async function exportBackup() {
 async function importBackup(file) {
   let data;
   try { data = store.parseExport(await file.text()); } catch (e) { showProblem('p_importError'); log(`kopia: zły plik (${e?.message})`); return; }
-  const n = Object.keys(data.checkins).length + data.archive.reduce((k, a) => k + Object.keys(a.checkins).length, 0);
-  if (!confirm(t('confirmImport', { n }))) return;
+  // Porównanie: ile wpisów i do kiedy teraz, a ile w pliku (stara kopia nie nadpisze niechcący nowszych danych).
+  const day = (s) => (store.lastEntryDay(s) ? shortDate(store.lastEntryDay(s)) : '–');
+  const msg = t('confirmImport', { n: store.entryCount(data), d: day(data), m: store.entryCount(settings), e: day(settings) });
+  if (!confirm(msg)) return;
   store.backupBeforeImport(); // obecne dane zostają w osobnym kluczu
   engine?.stop();
   store.save(data);
-  log(`kopia: wczytana (${n} wpisów)`);
+  log(`kopia: wczytana (${store.entryCount(data)} wpisów)`);
   location.reload();
 }
 

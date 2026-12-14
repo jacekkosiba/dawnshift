@@ -84,12 +84,39 @@ test('kopia w pliku: eksport → import daje te same dane', () => {
   assert.throws(() => store.parseExport('nie json'));
 });
 
+test('zły dodatek we wpisie wypada, wpis zostaje', () => {
+  const s = store.normalize({ plan, checkins: { '2026-12-13': { wake: 600, target: 600, bed: 'x', sleepGoal: 0 }, '2026-12-14': { wake: 595, bed: 1380 } } });
+  assert.deepEqual(s.checkins['2026-12-13'], { wake: 600, target: 600 });
+  assert.deepEqual(s.checkins['2026-12-14'], { wake: 595, bed: 1380 });
+});
+
+test('przejęcie: najnowsze dane, nie największe', () => {
+  mem.clear();
+  const big = { plan, checkins: Object.fromEntries([10, 11, 12, 13, 14].map((d) => [`2026-11-${d}`, { wake: 600 }])) };
+  mem.set('dawnshift:/dawnshift/preview/stara/settings', JSON.stringify(big));
+  mem.set(PREVIEW, JSON.stringify({ plan, checkins: { '2026-12-13': { wake: 600 } } }));
+  assert.equal(store.findOtherData().key, PREVIEW);
+  assert.equal(store.entryCount(store.load()), 1);
+  store.takeLoadNote();
+});
+
+test('brak miejsca: save zwraca false zamiast wyjątku, log nie rzuca', () => {
+  mem.clear();
+  const orig = globalThis.localStorage.setItem;
+  globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    assert.equal(store.save({ a: 1 }), false);
+    assert.doesNotThrow(() => store.log('x'));
+  } finally { globalThis.localStorage.setItem = orig; }
+  assert.equal(store.save({ a: 1 }), true);
+});
+
 test('raz dziennie poprzedni stan trafia do kopii', () => {
   mem.clear();
   store.save({ a: 1 });
   assert.equal(mem.get('dawnshift:/dawnshift/backup'), undefined);
   store.save({ a: 2 });
-  assert.equal(mem.get('dawnshift:/dawnshift/backup'), '{"a":1}');
+  assert.equal(JSON.parse(mem.get('dawnshift:/dawnshift/backup')).a, 1);
   store.save({ a: 3 }); // ten sam dzień: kopia bez zmian
-  assert.equal(mem.get('dawnshift:/dawnshift/backup'), '{"a":1}');
+  assert.equal(JSON.parse(mem.get('dawnshift:/dawnshift/backup')).a, 1);
 });

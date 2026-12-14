@@ -38,8 +38,23 @@ export function defaults(now = new Date()) {
   };
 }
 
+// Wpisy: zły dodatek (godzina snu, cel snu) wypada sam, wpis pobudki zostaje.
+function cleanCheckin(c) {
+  if (!c || typeof c !== 'object' || !Number.isFinite(c.wake)) return null;
+  const out = { wake: c.wake };
+  if (Number.isFinite(c.target)) out.target = c.target;
+  for (const k of ['bed', 'sleepGoal']) if (isValidCheckin({ wake: c.wake, [k]: c[k] }) && c[k] !== undefined) out[k] = c[k];
+  return out;
+}
 const cleanCheckins = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {})
-  .filter(([k, c]) => ISO.test(k) && isValidCheckin(c)));
+  .flatMap(([k, c]) => { const v = ISO.test(k) && cleanCheckin(c); return v ? [[k, v]] : []; }));
+
+// Ostatni dzień z wpisem (bieżący plan albo archiwum), do porównań.
+export function lastEntryDay(s) {
+  const days = [...Object.keys(s?.checkins || {}), ...(s?.archive || []).flatMap((a) => Object.keys(a.checkins))];
+  return days.sort().at(-1) || null;
+}
+export const entryCount = (s) => Object.keys(s?.checkins || {}).length + (s?.archive || []).reduce((n, a) => n + Object.keys(a.checkins).length, 0);
 
 function cleanPlan(raw, fallback) {
   const plan = { ...fallback, ...(raw && typeof raw === 'object' ? raw : {}) };
@@ -141,14 +156,28 @@ export function findOtherData() {
     if (!key || key === KEY || !/^dawnshift:.*settings$/.test(key)) continue;
     try {
       const data = normalize(JSON.parse(localStorage.getItem(key)));
-      const size = Object.keys(data.checkins).length + data.archive.reduce((n, a) => n + Object.keys(a.checkins).length + 1, 0);
-      if (hasProgress(data) && (!best || size > best.size)) best = { key, data, size };
+      // Najnowsze dane (czas zapisu, a w starych zapisach ostatni dzień z wpisem), nie największe.
+      const when = `${Number.isFinite(data.savedAt) ? new Date(data.savedAt).toISOString() : ''}|${lastEntryDay(data)}`;
+      if (hasProgress(data) && (!best || when > best.when)) best = { key, data, when };
     } catch { /* nieczytelne: pomiń */ }
   }
   return best;
 }
 
+// Zwraca false, gdy zapis się nie udał (np. brak miejsca): aplikacja pokazuje komunikat, ale działa dalej.
 export function save(s) {
+  try {
+    s.savedAt = Date.now();
+    write(s);
+    return true;
+  } catch {
+    // brak miejsca: usuń stare kopie awaryjne (zostaw najnowszą każdego rodzaju) i spróbuj jeszcze raz
+    prune(1);
+    try { write(s); return true; } catch { return false; }
+  }
+}
+
+function write(s) {
   const prev = localStorage.getItem(KEY);
   const today = toISODate(new Date());
   // Raz dziennie: poprzedni stan do kopii (ochrona przed błędem w nowej wersji aplikacji).
@@ -178,13 +207,29 @@ export function parseExport(text) {
 export function backupBeforeImport() {
   const prev = localStorage.getItem(KEY);
   if (prev) localStorage.setItem(`${KEY}-before-import-${Date.now()}`, prev);
+  prune(2);
+}
+
+// Kopie awaryjne (…-before-import-*, …-broken-*): zostaw `keep` najnowszych każdego rodzaju.
+function prune(keep) {
+  for (const kind of ['before-import', 'broken']) {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(`${KEY}-${kind}-`)) keys.push(k);
+    }
+    keys.sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1)));
+    keys.slice(0, Math.max(0, keys.length - keep)).forEach((k) => localStorage.removeItem(k));
+  }
 }
 
 // ---- dziennik ----
 const LOG = `${PREFIX}log`;
 export function log(text) {
   const t = new Date().toLocaleString('pl-PL', { hour12: false });
-  localStorage.setItem(LOG, ((localStorage.getItem(LOG) || '') + `${t} ${text}\n`).slice(-30000));
+  try {
+    localStorage.setItem(LOG, ((localStorage.getItem(LOG) || '') + `${t} ${text}\n`).slice(-30000));
+  } catch { /* brak miejsca: dziennik nie może zatrzymać budzika */ }
 }
 export const readLog = () => localStorage.getItem(LOG) || '';
 export const clearLog = () => localStorage.removeItem(LOG);
