@@ -16,5 +16,9 @@ Repozytorium jest używane na macOS (MacBook Air M1) i na Linuksie (serwer homel
   `main` → https://jacekkosiba.github.io/dawnshift/, każda inna gałąź → `.../dawnshift/preview/<gałąź>/` (`/` w nazwie → `-`).
   Lokalnie: `tools/build-site.sh` składa to samo do `_site/`.
 - Dane w `localStorage` mają klucze z prefiksem ścieżki, żeby podgląd nie mieszał się z wersją główną.
-- Zmiany: gałąź → testy → PR → zielone CI → squash merge.
+- Backlog: `tasks/ROADMAP.md` (powstanie przy pierwszym refinemencie). Jeden task naraz, każdy w folderze `tasks/NNN-task-name/`.
+  Repozytorium jest publiczne: w taskach bez prywatnych danych.
+- Zmiany: gałąź → `architecture.md` taska → kod i testy → testy przechodzą → review osobnego agenta → PR → zielone CI
+  → test właściciela → squash merge (wdraża się samo). Zmianę samego `tasks/` można scalić bez review i testu.
+- Jak właściciel testuje: każdą zmianę przed scaleniem, na iPadzie, pod adresem podglądu gałęzi (wyżej).
 - Zachowanie dźwięku w tle sprawdza tylko użytkownik na iPadzie: zmiany w odtwarzaniu alarmu scalaj dopiero po jego „OK”.
